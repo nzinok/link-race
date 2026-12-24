@@ -114,7 +114,11 @@ dialog .pill{background:var(--link);color:#fff}dialog .pill:hover{background:var
 .rank b{font-weight:700;overflow-wrap:anywhere}
 .fine{font-size:15px;color:#4a4590!important}
 .list{padding-inline-start:0;list-style:none;font-size:22px;font-weight:700;line-height:1.75;margin-top:12px}
-.crew{display:flex;flex-wrap:wrap;gap:8px 20px;font-size:24px;font-weight:800;margin:18px 0 0;padding:0;list-style:none;min-height:40px}
+.invite{margin-top:16px}.invite .lnk{color:var(--link);font-weight:800;background-size:100% 2px}
+.crew{list-style:none;padding:0;margin:20px 0 0}.crew li{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:9px 0;border-bottom:2px solid #dedbff}.crew b{font-size:24px;font-weight:800;overflow-wrap:anywhere}
+.crew span{font-weight:700;font-size:16px;color:#5b5796;white-space:nowrap}.crew .ok span{color:#fff;background:var(--link);border-radius:99px;padding:3px 14px}
+.state{margin-top:18px;font-weight:700}#sheet .pill.all{background:var(--seen);animation:nudge .7s var(--ease) 2}@keyframes nudge{50%{transform:scale(1.06)}}
+#sheet .pill[aria-pressed=true]{background:#dedbff;color:var(--link)}
 
 /* ---- סיום: הקישור הפך ל"נצפה" ---- */
 body.won{--bg:var(--seen)}
@@ -132,6 +136,9 @@ body.won{--bg:var(--seen)}
 #end .way{margin-bottom:30px;line-height:1.9;font-size:20px;font-weight:600}#end .way a{color:#fff;text-underline-offset:5px;text-decoration-thickness:2px}
 #end .way span{opacity:.7;margin:0 10px}
 
+#end .none{margin-bottom:30px}
+.steps{list-style:none;padding:0;border-inline-start:3px solid #ffffff80;max-width:54ch}.steps li{padding:0 20px 18px;position:relative}.steps li::before{content:"";position:absolute;right:-9px;top:9px;width:15px;height:15px;border-radius:50%;background:#fff}.steps li:last-child{padding-bottom:0}
+.steps a{color:#fff;font-size:22px;font-weight:800;text-decoration:none}.steps a:hover{text-decoration:underline}.steps p{font-size:16px;line-height:1.5;opacity:.92}.steps mark{background:none;color:var(--ice);font-weight:800;text-decoration:underline;text-underline-offset:3px}
 #toast{position:fixed;top:26px;left:50%;translate:-50% -110px;background:var(--deep);color:#fff;box-shadow:0 0 0 2px var(--ice);font-weight:700;padding:13px 24px;border-radius:99px;transition:translate .6s var(--spring);z-index:9;max-width:calc(100vw - 28px);width:max-content;border:0;margin:0;inset-inline-end:auto}
 #toast.on{translate:-50% 0}
 
@@ -157,7 +164,7 @@ dialog{padding:26px 22px 26px}dialog h2{font-size:31px}
 <body>
 <canvas id="space" aria-hidden="true"></canvas>
 <main id="home">
-  <nav><h1>מרוץ קישורים</h1><button class="lnk" data-act="hall">המנצחים</button><button class="lnk" data-act="live">מרוץ חי</button><button class="lnk" id="who" data-act="name">השם שלך</button></nav>
+  <nav><h1>מרוץ קישורים</h1><button class="lnk" data-act="hall">המנצחים</button><button class="lnk" data-act="live">משחקים ביחד</button><button class="lnk" id="who" data-act="name">השם שלך</button></nav>
   <section class="stage" aria-live="polite">
     <svg id="thread" aria-hidden="true"><path class="ghost"/><path id="line"/><circle r="9"/></svg>
     <p class="word" id="src"><small>מוצא</small><span class="b"></span></p>
@@ -285,18 +292,28 @@ const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { cons
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const hasAny = (set, names) => { for (const n of names) if (set.has(n)) return true; return false; };
 
-/* מסלול של עד שלושה קליקים, או null */
+/* ערכים שהמחשב לא יעביר דרכם מסלול */
+const SKIP = /נצרות|נוצר(י|ים|ית|יות)(?![א-ת])|כנסיי?ה|כנסיית|קתדרל|מנזר|אפיפיור|ישו(?![א-ת])|הברית החדשה|אסלא|אסלאם|מוסלמ|מוחמד|קוראן|מסגד|בודה|בודהיז|הינדו|אלילי|מיתולוגי|אבולוצי|קולנוע|סרט|טלוויזיה|זמר|כדורגל|כדורסל|אולימפי|שואה|רצח|טבח|פורנו|מיני(ות|ת)(?![א-ת])/;
+/* שנים, מאות ורשימות מקשרות כמעט לכל דבר, ולכן הן המפלט האחרון */
+const DULL = /^\d|^המאה |^שנות |^רשימ|^ה'|^ה־?\d|פירושונים/;
+
+/* מסלול של עד שלושה קליקים, או null. כל צעד נבדק מול הערך כפי שהשחקן רואה אותו. מעדיף ערכים קרובים בנושא: כאלה שהקישור ביניהם הדדי. */
 async function solve(source, target) {
-  const [F, T] = await Promise.all([linksFrom(source), linksTo(target)]);
+  const [F, T, back, near] = await Promise.all([shownLinks(source), linksTo(target), linksTo(source), linksFrom(target)]);
   if (hasAny(F, T.aliases)) return [source, target];
-  for (const m of shuffle([...F].filter(t => T.from.has(t) && t !== source)).slice(0, 4)) if (await readable(m)) return [source, m, target];
-  const outs = shuffle(F).slice(0, 150), ins = shuffle(T.from).slice(0, 150), edges = [];
-  for (let n = 0; n < ins.length && edges.length < 6; n += 50) {
-    const got = await Promise.all([0, 50, 100].filter(i => i < outs.length).map(i =>
-      mw({ action: 'query', titles: outs.slice(i, i + 50).join('|'), redirects: '1', prop: 'links', plnamespace: '0', pltitles: ins.slice(n, n + 50).join('|'), pllimit: '500' })));
-    got.forEach(j => ((j.query && j.query.pages) || []).forEach(p => (p.links || []).forEach(l => { if (p.title !== source && l.title !== source && p.title !== l.title) edges.push([p.title, l.title]); })));
+  const order = (list, kin) => shuffle([...list].filter(t => t !== source && t !== target && !SKIP.test(t))).map(t => [t, (kin.has(t) ? 0 : 1) + (DULL.test(t) ? 3 : 0)]).sort((a, b) => a[1] - b[1]);
+  const mids = order([...F].filter(t => T.from.has(t)), near).map(([t, w]) => [t, w + (back.from.has(t) ? 0 : 1)]).sort((a, b) => a[1] - b[1]);
+  for (const [m] of mids.slice(0, 6)) if (await shows(m, T.aliases)) return [source, m, target];
+  const outs = order(F, back.from), ins = order(T.from, near), rank = new Map([...outs.map(([t, w]) => ['o' + t, w]), ...ins.map(([t, w]) => ['i' + t, w])]), edges = [];
+  const O = outs.slice(0, 150).map(x => x[0]), I = ins.slice(0, 200).map(x => x[0]);
+  for (let n = 0; n < I.length && edges.length < 8; n += 50) {
+    const got = await Promise.all([0, 50, 100].filter(i => i < O.length).map(i =>
+      mw({ action: 'query', titles: O.slice(i, i + 50).join('|'), redirects: '1', prop: 'links', plnamespace: '0', pltitles: I.slice(n, n + 50).join('|'), pllimit: '500' })));
+    got.forEach(j => ((j.query && j.query.pages) || []).forEach(p => (p.links || []).forEach(l => {
+      if (p.title !== source && p.title !== l.title && !SKIP.test(p.title)) edges.push([p.title, l.title, (rank.get('o' + p.title) ?? 1) + (rank.get('i' + l.title) ?? 1)]);
+    })));
   }
-  for (const [a, b] of shuffle(edges).slice(0, 6)) if (await readable(a) && await readable(b)) return [source, a, b, target];
+  for (const [a, b] of edges.sort((x, y) => x[2] - y[2]).slice(0, 12)) if (await shows(b, T.aliases) && await shows(a, (await linksTo(b)).aliases)) return [source, a, b, target];
   return null;
 }
 
@@ -307,11 +324,34 @@ const article = memo(async t => {
   return j.error ? null : { title: j.parse.title, shown: j.parse.displaytitle, head: j.parse.headhtml, text: j.parse.text };
 });
 
+/* קישורים שהמכלול מציג כטקסט רגיל ולא מאפשר ללחוץ עליהם. הכללים זהים לאלה שבאתר עצמו. */
+const HIDDEN = /aspaklarya-(read-locked|read-semi-locked|edit-locked)(?![\w-])/;
+
+/* שם הערך שהקישור מוביל אליו, או ריק כשזה לא קישור לערך שאפשר ללחוץ עליו */
+function linkTarget(a) {
+  if (HIDDEN.test(a.className) || /\bnew\b/.test(a.className)) return '';
+  const href = a.getAttribute('href') || ''; if (!href || href[0] === '#') return '';
+  try { const u = new URL(href, WIKI); if (u.origin + '/' !== WIKI || u.search || u.pathname.startsWith('/w/')) return ''; const t = decodeURIComponent(u.pathname.slice(1)).replace(/_/g, ' ').trim(); return NS.test(t) ? '' : t; } catch (e) { return ''; }
+}
+const parsed = p => { const d = new DOMParser().parseFromString(p.text, 'text/html'); d.querySelectorAll('style,script,sup.reference,[style*="display:none"],[style*="display: none"]').forEach(n => n.remove()); return d; };
+
+/* הקישורים שהשחקן באמת רואה בערך */
+const shownLinks = memo(async t => { const p = await article(t), out = new Set(); if (p) parsed(p).querySelectorAll('a').forEach(a => { const x = a.textContent.trim() && linkTarget(a); if (x) out.add(x); }); return out; });
+const shows = async (from, names) => hasAny(await shownLinks(from), names);
+
+/* האם המכלול מאפשר בכלל ללחוץ על קישורים לערך הזה */
+const reachable = memo(async t => {
+  const { from, aliases } = await linksTo(t);
+  const list = shuffle(from).slice(0, 16);
+  for (let i = 0; i < list.length; i += 4) if ((await Promise.all(list.slice(i, i + 4).map(x => shows(x, aliases).catch(() => false)))).some(Boolean)) return true;
+  return false;
+});
+
 function showArticle(p) {
   const f = document.createElement('iframe'); f.title = 'המכלול: ' + p.title; f.setAttribute('sandbox', 'allow-same-origin'); /* בלי סקריפטים בתוך החלון */
   $('#window').replaceChildren(f); run.frame = f;
   const d = f.contentDocument; d.open();
-  d.write(p.head.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<head([^>]*)>/, '<head$1><base href="' + WIKI + '"><style>body{background:#fff!important;padding:26px clamp(16px,4vw,54px) 60px!important}.mw-body{max-width:1100px;margin:auto!important;padding:0!important}#raceFoot{margin-top:40px;padding-top:14px;border-top:1px solid #c8ccd1;font-size:.85em}</style>') +
+  d.write(p.head.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<head([^>]*)>/, '<head$1><base href="' + WIKI + '"><style>body{background:#fff!important;padding:26px clamp(16px,4vw,54px) 60px!important}.mw-body{max-width:1100px;margin:auto!important;padding:0!important}a.aspaklarya-read-locked,a.aspaklarya-read-semi-locked,a.aspaklarya-edit-locked{color:inherit!important;pointer-events:none!important;text-decoration:none!important}#raceFoot{margin-top:40px;padding-top:14px;border-top:1px solid #c8ccd1;font-size:.85em}</style>') +
     '<main id="content" class="mw-body" role="main"><header class="mw-body-header vector-page-titlebar"><h1 id="firstHeading" class="firstHeading mw-first-heading">' + p.shown + '</h1></header><div id="bodyContent" class="vector-body"><div id="mw-content-text" class="mw-body-content">' + p.text + '</div><div id="raceFoot">מתוך <a data-out href="' + urlOf(p.title) + '">המכלול, האנציקלופדיה היהודית</a></div></div></main></body></html>');
   d.close();
   const stop = e => { if (e.target.closest && e.target.closest('a,area')) e.preventDefault(); };
@@ -321,10 +361,8 @@ function showArticle(p) {
     const href = a.getAttribute('href') || '';
     if (a.hasAttribute('data-out')) { window.open(a.href, '_blank', 'noopener'); return; }
     if (href[0] === '#') { let id = href.slice(1); try { id = decodeURIComponent(id); } catch (x) {} const to = d.getElementById(id); if (to) to.scrollIntoView(); return; }
-    if (/aspaklarya-read/.test(a.className)) { toast('הערך הזה נעול לקריאה במכלול. לא נספר קליק.'); return; }
-    let t = '';
-    try { const u = new URL(href, WIKI); if (u.origin + '/' === WIKI && !u.search && !u.pathname.startsWith('/w/')) t = decodeURIComponent(u.pathname.slice(1)).replace(/_/g, ' ').trim(); } catch (x) {}
-    if (!t || NS.test(t) || /\bnew\b/.test(a.className)) { toast('הקישור הזה לא מוביל לערך. לא נספר קליק.'); return; }
+    const t = linkTarget(a);
+    if (!t) { toast('הקישור הזה לא מוביל לערך. לא נספר קליק.'); return; }
     travel(t);
   });
 }
@@ -339,6 +377,26 @@ async function travel(title) {
     if (p.title === g.target) { g.stop = Date.now(); g.over = true; await sleep(calm ? 0 : 650); if (run === g) { g.over = false; finish('done', g.path[g.path.length - 2], true); } }
   } catch (e) { toast(e.message + ' לא נספר קליק.'); }
   finally { g.busy = false; document.body.classList.remove('moving'); }
+}
+
+/* לכל צעד במסלול: המשפט שבו נמצא הקישור לערך הבא */
+async function explain(route) {
+  const out = [];
+  for (let i = 0; i < route.length - 1; i++) {
+    const [p, to] = await Promise.all([article(route[i]), linksTo(route[i + 1])]); let said = null;
+    if (p) {
+      const d = parsed(p), hits = [...d.querySelectorAll('a')].filter(a => a.textContent.trim() && to.aliases.has(linkTarget(a)));
+      const a = hits.find(a => a.closest('p')) || hits.find(a => a.closest('li,dd')) || hits[0];
+      if (a) {
+        const box = a.closest('p,li,dd,td') || a.parentElement, r = d.createRange(), flat = t => t.replace(/\s+/g, ' ');
+        r.setStart(box, 0); r.setEndBefore(a); let x = flat(r.toString()); r.setStartAfter(a); r.setEnd(box, box.childNodes.length); let y = flat(r.toString());
+        if (x.length > 60) x = '…' + x.slice(-60).replace(/^\S*\s/, ''); if (y.length > 45) y = y.slice(0, 45).replace(/\s\S*$/, '') + '…';
+        said = [x, a.textContent.trim(), y];
+      }
+    }
+    out.push(said);
+  }
+  return out;
 }
 
 /* ---------- כלים ---------- */
@@ -425,20 +483,25 @@ const local = {
 
 /* ---------- ערוץ חי: מי במסלול, כמה קליקים, וזינוק משותף ---------- */
 let rt;
-function joinLive(id, onCrew, onGo) {
-  const me = uid(); let state = { n: player(), c: 0, d: 0 };
-  const read = list => onCrew(list.filter(p => p && p.n).map(p => ({ me: p.id === me, name: cleanName(p.n), clicks: Math.max(0, Math.min(999, p.c | 0)), done: !!p.d })));
+function joinLive(id, onCrew, onGo, extra) {
+  const me = uid(); let state = { n: player(), c: 0, d: 0, ...extra };
+  const read = list => onCrew(list.filter(p => p && p.n).map(p => ({ id: String(p.id), me: p.id === me, ready: !!p.r, host: !!p.h, name: cleanName(p.n), clicks: Math.max(0, Math.min(999, p.c | 0)), done: !!p.d })));
   if (ONLINE) {
-    let ready = false, ch;
+    let ready = false, ch, v = 0; const fresh = new Map();
+    /* כל שינוי נשלח בשתי דרכים, ונשאר העדכון האחרון: נוכחות בלבד עלולה לפספס שינוי שנשלח מיד אחרי הכניסה */
+    const newest = p => { const f = fresh.get(p.id); return f && (f.v | 0) > (p.v | 0) ? f : p; };
+    const sync = () => read(Object.values(ch.presenceState()).map(a => newest(a[a.length - 1])));
+    const send = () => { if (!ready) return; const m = { id: me, ...state, v: ++v }; fresh.set(me, m); ch.track(m); ch.send({ type: 'broadcast', event: 'st', payload: m }); };
     try {
       rt = rt || new RT.RealtimeClient(SUPABASE_URL.replace(/^http/, 'ws') + '/realtime/v1', { params: { apikey: SUPABASE_KEY } });
       ch = rt.channel('race:' + id, { config: { presence: { key: me } } });
-      ch.on('presence', { event: 'sync' }, () => read(Object.values(ch.presenceState()).map(a => a[a.length - 1])));
+      ch.on('presence', { event: 'sync' }, sync);
+      ch.on('broadcast', { event: 'st' }, m => { const p = m.payload; if (p && p.id) { fresh.set(p.id, newest(p)); sync(); } });
       ch.on('broadcast', { event: 'go' }, () => onGo && onGo());
-      ch.subscribe(s => { ready = s === 'SUBSCRIBED'; if (ready) ch.track({ id: me, ...state }); });
+      ch.subscribe(s => { ready = s === 'SUBSCRIBED'; if (ready) send(); });
     } catch (e) {}
     return {
-      set(s) { Object.assign(state, s); if (ready) ch.track({ id: me, ...state }); },
+      set(s) { Object.assign(state, s); send(); },
       go() { if (ready) ch.send({ type: 'broadcast', event: 'go', payload: {} }); },
       leave() { try { rt.removeChannel(ch); } catch (e) {} }
     };
@@ -542,14 +605,14 @@ async function build(kind, lv) {
   for (const p of pairs.slice(0, 10)) {
     const s = info.get(p.source), t = info.get(p.target);
     if (!s || !t || s.title === t.title || s.length < 3000 || t.length < 1500) { bad.push(p.id); continue; }
-    if (++tried > 6) break;
-    const [a, b, inb] = await Promise.all([readable(s.title), readable(t.title), linksTo(t.title)]);
-    if (!a || !b || inb.from.size < 15) { bad.push(p.id); continue; }
+    if (++tried > 9) break;
+    const [a, b, inb, ok] = await Promise.all([readable(s.title), readable(t.title), linksTo(t.title), reachable(t.title)]);
+    if (!a || !b || !ok || inb.from.size < 15) { bad.push(p.id); continue; }
     const sol = await solve(s.title, t.title), n = sol ? sol.length - 1 : 0;
-    if (n === 1) { bad.push(p.id); continue; }
+    if (n < 2) { bad.push(p.id); continue; }
     const c = { p, sol: sol || [] };
-    if (n && (lv === 'easy' ? n === 2 : lv === 'hard' ? n === 3 : true)) { best = c; break; }
-    if (!best || (!best.sol.length && n)) best = c;
+    if ((lv === 'easy' ? n === 2 : lv === 'hard' ? n === 3 : true)) { best = c; break; }
+    if (!best) best = c;
   }
   if (!best) throw new Error('לא נמצא זוג ערכים מתאים. לחצו שוב על הרמה.');
   return rpc('create', { p_kind: kind, p_level: lv, p_suggestion: best.p.id, p_source: null, p_target: null, p_solution: best.sol, p_bad: bad });
@@ -587,7 +650,7 @@ function askName(then) {
 const withName = fn => player().length > 1 ? fn() : askName(fn);
 
 const rankHtml = (list, val, sub, me) => '<ol class="rank">' + list.map((p, i) => '<li style="--i:' + i + ';--p:' + Math.max(.04, val(p, list)).toFixed(3) + '"' + (keyOf(p.name) === keyOf(me) ? ' class="me"' : '') + '><em class="num">' + (i + 1) + '</em><b>' + esc(p.name) + '</b><small class="num">' + sub(p) + '</small></li>').join('') + '</ol>';
-const boardHtml = (list, me) => list.length ? rankHtml(list.slice(0, 8), (p, l) => l[0].clicks / p.clicks, p => clicksText(p.clicks) + ', ' + time(p.seconds), me) : '<p>עוד אף אחד לא סיים את האתגר הזה.</p>';
+const boardHtml = (list, me) => list.length ? rankHtml(list.slice(0, 8), (p, l) => l[0].clicks / p.clicks, p => clicksText(p.clicks) + ', ' + time(p.seconds), me) : '<p class="none">עוד אף אחד לא סיים את האתגר הזה.</p>';
 
 let hallTab = 'week';
 async function openHall() {
@@ -614,7 +677,7 @@ function customSheet() {
       const info = await describe([a, b]), s = info.get(a), t = info.get(b);
       for (const [x, v] of [[s, a], [t, b]]) if (!x || !(await readable(x.title))) throw new Error('הערך "' + v + '" לא נמצא במכלול, או נעול לקריאה.');
       if (s.title === t.title) throw new Error('שני השמות מובילים לאותו ערך.');
-      if (!(await linksTo(t.title)).from.size) throw new Error('אף ערך לא מקשר אל "' + t.title + '".');
+      if (!(await reachable(t.title))) throw new Error('לא נמצא במכלול קישור לחיץ אל "' + t.title + '", ולכן אי אפשר להגיע אליו.');
       const c = await rpc('create', { p_kind: 'custom', p_level: 'medium', p_suggestion: null, p_source: s.title, p_target: t.title, p_solution: await solve(s.title, t.title) || [], p_bad: [] });
       preparing++; level = 'custom'; marks(); shut(); present(c);
     } catch (x) { err.textContent = x.message; btn.disabled = false; }
@@ -630,12 +693,30 @@ function complete(input, listEl) {
 /* ---------- מרוץ חי ---------- */
 let lobby = null;
 const roomUrl = () => location.href.split(/[?#]/)[0] + '?live=' + cur.id;
-function openLobby() {
+function openLobby(guest) {
   if (!cur) return;
   withName(() => {
     if (lobby) lobby.leave();
-    sheet('#sheet', '<h2>זינוק ביחד</h2><p>מ' + esc(cur.source) + ' אל ' + esc(cur.target) + '. ' + (ONLINE ? 'שלחו את הקישור, חכו שכולם ייכנסו, וזנקו באותה שנייה.' : 'בלי שרת זה עובד רק בין חלונות באותו דפדפן.') + '</p><ul class="crew" aria-live="polite"></ul><div class="row"><button class="pill" data-act="liveGo">זינוק לכולם</button><button class="lnk" data-act="copyRoom">העתקת הקישור</button><button class="lnk" data-act="shut">יציאה</button></div>');
-    lobby = joinLive(cur.id + ':room', crew => { const u = $('#sheet .crew'); if (u) u.innerHTML = crew.map(p => '<li>' + esc(p.name) + '</li>').join(''); }, () => launch(true));
+    const id = cur.id; let mine = guest !== true, ready = false; /* נשמר לחלון הזה בלבד, כדי שרענון לא יחליף מפעיל */
+    try { if (mine) sessionStorage.setItem('race2_host', id); else mine = sessionStorage.getItem('race2_host') === id; } catch (e) {}
+    sheet('#sheet', '<h2>משחקים ביחד</h2><p>כולם יוצאים באותה שנייה מ<b>' + esc(cur.source) + '</b> אל <b>' + esc(cur.target) + '</b>, כל אחד במחשב שלו.</p>' +
+      '<div class="invite"><button type="button" class="lnk" data-act="copyRoom">העתקת הקישור לחברים</button></div><ul class="crew" aria-live="polite"></ul><p class="state" role="status"></p>' +
+      '<div class="row"><button class="pill" data-act="liveGo" hidden>זינוק לכולם</button><button class="pill" data-act="ready" aria-pressed="false" hidden>אני מוכן</button><button class="lnk" data-act="shut">יציאה</button></div>' + (ONLINE ? '' : '<p class="fine">בלי שרת זה עובד רק בין חלונות באותו דפדפן.</p>'));
+    lobby = joinLive(id + ':room', crew => {
+      const box = $('#sheet .crew'); if (!box) return;
+      /* מפעיל: מי שפתח את המשחק. אם הוא יצא, הראשון ברשימה מחליף אותו */
+      crew.sort((a, b) => a.id < b.id ? -1 : 1);
+      const boss = crew.find(p => p.host) || crew[0], me = crew.find(p => p.me); if (!me) return;
+      const guests = crew.filter(p => p !== boss), ok = guests.filter(p => p.ready).length, all = guests.length > 0 && ok === guests.length, iAm = boss === me;
+      box.innerHTML = [boss, ...guests].map(p => '<li class="' + (p === boss || p.ready ? 'ok' : '') + '"><b>' + esc(p.name) + (p.me ? ' (אני)' : '') + '</b><span>' + (p === boss ? 'מפעיל' : p.ready ? 'מוכן' : 'עוד לא מוכן') + '</span></li>').join('');
+      const go = $('#sheet [data-act=liveGo]'), rd = $('#sheet [data-act=ready]');
+      go.hidden = !iAm; rd.hidden = iAm; go.disabled = !guests.length; go.classList.toggle('all', all);
+      rd.textContent = ready ? 'רגע, עוד לא' : 'אני מוכן'; rd.setAttribute('aria-pressed', ready);
+      $('#sheet .state').textContent = !guests.length ? 'מחכים שמישהו ייכנס. שלחו את הקישור לחברים.'
+        : iAm ? (all ? 'כולם מוכנים. אפשר לזנק!' : ok + ' מתוך ' + guests.length + ' מוכנים.')
+        : ready ? 'סימנת שאפשר להתחיל. מחכים לזינוק של ' + boss.name + '.' : 'כשאפשר להתחיל, לחצו "אני מוכן".';
+    }, () => launch(true), { h: mine ? 1 : 0, r: 0 });
+    lobby.ready = () => { ready = !ready; lobby.set({ r: ready ? 1 : 0 }); };
   });
 }
 async function copy(text, ok) {
@@ -680,12 +761,17 @@ function rivals(crew) {
 async function hint() {
   if (!run || run.over) return; $('#hintB').disabled = true;
   try {
-    const l = shuffle([...(await linksTo(run.target)).from].filter(t => !/\d{3}/.test(t))).slice(0, 5); run.hints++; count(true); run.live.set({ c: clicks() }); save();
+    const to = await linksTo(run.target), l = [], pool = shuffle([...to.from].filter(t => !/\d{3}/.test(t))).slice(0, 24);
+    for (let i = 0; i < pool.length && l.length < 5; i += 6) l.push(...(await Promise.all(pool.slice(i, i + 6).map(async t => await shows(t, to.aliases) && await reachable(t) ? t : ''))).filter(Boolean));
+    l.length = Math.min(5, l.length); if (!l.length) throw new Error('לא נמצא רמז למסלול הזה.');
+    run.hints++; count(true); run.live.set({ c: clicks() }); save();
     sheet('#sheet', '<h2>דרכים אל ' + esc(run.c.target) + '</h2><p>בכל אחד מהערכים האלה יש קישור ליעד. הרמז נספר כקליק.</p><ul class="list">' + l.map(t => '<li>' + esc(t) + '</li>').join('') + '</ul><div class="row"><button class="pill" data-act="shut">חזרה למרוץ</button></div>');
   } catch (e) { $('#hintB').disabled = false; toast(e.message); }
 }
 
 const way = l => '<p class="way">' + l.map(t => '<a href="' + esc(urlOf(t)) + '" target="_blank" rel="noopener">' + esc(t) + '</a>').join('<span>›</span>') + '</p>';
+
+const steps = (l, said) => '<ol class="steps">' + l.map((t, i) => '<li><a href="' + esc(urlOf(t)) + '" target="_blank" rel="noopener">' + esc(t) + '</a>' + (said[i] ? '<p>' + esc(said[i][0]) + '<mark>' + esc(said[i][1]) + '</mark>' + esc(said[i][2]) + '</p>' : '') + '</li>').join('') + '</ol>';
 
 async function finish(status, via, auto) {
   const g = run; if (!g || g.over) return; g.over = true; g.stop = g.stop || Date.now(); clearInterval(ticker); shut();
@@ -698,9 +784,9 @@ async function finish(status, via, auto) {
     const say = err ? 'התוצאה לא נשמרה: ' + err : !r ? 'שומר את התוצאה.' : !r.counted ? 'ריצת אימון. בטבלה נשאר הניסיון הראשון שלך.' : !done ? 'הדרך נחשפה, והאתגר נסגר בלי ניקוד.' : (pos ? 'מקום ' + pos + ' באתגר. ' : '') + (g.c.par ? (n < g.c.par ? 'קצר יותר מהמחשב!' : n === g.c.par ? 'בדיוק כמו המחשב.' : 'המחשב עשה את זה ב' + (g.c.par === 1 ? '' : '־') + clicksText(g.c.par) + '.') : '');
     E.innerHTML = '<div><h2>' + esc(g.c.target) + '</h2>' + (done ? '<div class="stats num"><div><b>' + n + '</b>' + (n === 1 ? 'קליק' : 'קליקים') + '</div><div><b>' + time(sec) + '</b>זמן</div>' + (r && r.points ? '<div><b>' + r.points + '</b>נקודות</div>' : '') + '</div>' : '') +
       '<p class="say" role="status">' + esc(say) + '</p><div class="row">' + (err ? '<button class="pill" data-act="resend">לשמור שוב</button>' : '<button class="pill" data-act="again">מסלול חדש</button>') + '<button class="lnk" data-act="share">לאתגר חבר</button><button class="lnk" data-act="back">למסך הפתיחה</button></div></div><div>' +
-      (r ? '<h3>טבלת האתגר</h3>' + boardHtml(r.board, me) : '') + (g.path.length > 1 ? '<h3>הדרך שלך</h3>' + way(g.path) : '') + (r && r.solution && r.solution.length > 1 ? '<h3>הדרך של המחשב</h3>' + way(r.solution) : '') + '</div>';
+      (r ? '<h3>טבלת האתגר</h3>' + boardHtml(r.board, me) : '') + (g.path.length > 1 ? '<h3>הדרך שלך</h3>' + way(g.path) : '') + (r && r.solution && r.solution.length > 1 ? '<h3>דרך אפשרית שהמחשב מצא</h3><div id="cpu">' + way(r.solution) + '</div>' : '') + '</div>';
   };
-  g.send = async () => { draw(null); try { const r = await rpc('finish', { p_run: g.id, p_status: status, p_clicks: Math.max(1, n), p_seconds: sec, p_via: via || '', p_auto: !!auto }); store.set('run', {}); if (run === g) draw(r); } catch (e) { if (run === g) draw(null, e.message); } };
+  g.send = async () => { draw(null); try { const r = await rpc('finish', { p_run: g.id, p_status: status, p_clicks: Math.max(1, n), p_seconds: sec, p_via: via || '', p_auto: !!auto }); store.set('run', {}); if (run === g) draw(r); if (r.solution && r.solution.length > 1) explain(r.solution).then(x => { const box = $('#cpu'); if (box && run === g) box.innerHTML = steps(r.solution, x); }, () => {}); } catch (e) { if (run === g) draw(null, e.message); } };
   await g.send();
 }
 
@@ -715,7 +801,7 @@ document.addEventListener('click', e => {
   if (d.level) { if (d.level === 'custom') customSheet(); else choose(d.level); return; }
   if (d.hall) { hallTab = d.hall; drawHall(); return; }
   const acts = {
-    go: () => cur ? withName(() => launch()) : choose(level === 'custom' ? 'daily' : level), name: () => askName(), hall: openHall, live: openLobby, shut,
+    go: () => cur ? withName(() => launch()) : choose(level === 'custom' ? 'daily' : level), name: () => askName(), hall: openHall, live: () => openLobby(), ready: () => lobby && lobby.ready(), shut,
     liveGo: () => { lobby.go(); launch(true); }, copyRoom: () => copy(roomUrl(), 'הקישור הועתק.'),
     hint, stepBack: () => travel(run.path[run.path.length - 2]), quit: () => sheet('#sheet', '<h2>לעצור כאן?</h2><p>הדרך של המחשב תיחשף, והאתגר ייסגר בלי ניקוד.</p><div class="row"><button class="pill" data-act="shut">ממשיכים לרוץ</button><button class="lnk" data-act="quitYes">לעצור</button></div>'),
     quitYes: () => finish('quit', '', false), resend: () => run.send(), again: () => { const k = run.c.kind === 'custom' || run.c.kind === 'daily' ? 'medium' : run.c.level; leave(); choose(k); }, back: () => { const daily = run.c.kind === 'daily'; leave(); if (daily) choose('daily'); },
@@ -734,7 +820,7 @@ addEventListener('beforeunload', e => { if (run && !run.over) e.preventDefault()
   const q = new URLSearchParams(location.search), id = q.get('live') || q.get('c');
   if (id && /^[a-z0-9]{4,12}$/.test(id)) {
     level = 'shared'; marks(); scramble(true); $('#go').disabled = true;
-    try { const c = await rpc('get', { p_id: id }); if (!c) throw new Error('המסלול לא נמצא. ייתכן שהקישור נקטע בהעתקה.'); present(c); if (q.get('live')) openLobby(); return; } catch (e) { toast(e.message); }
+    try { const c = await rpc('get', { p_id: id }); if (!c) throw new Error('המסלול לא נמצא. ייתכן שהקישור נקטע בהעתקה.'); present(c); if (q.get('live')) openLobby(true); return; } catch (e) { toast(e.message); }
   }
   choose('daily');
 })();
