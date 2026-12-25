@@ -189,7 +189,7 @@ dialog{padding:26px 22px 26px}dialog h2{font-size:31px}
   <div id="hud">
     <div id="goal"><small>היעד</small><b></b></div>
     <div id="clicks"><b id="count" class="num" aria-live="polite">0</b><div><span id="clock" class="num">0:00</span><span id="unit">קליקים</span></div></div>
-    <div class="acts"><button class="lnk" data-act="quit">לעצור</button><button class="lnk" id="hintB" data-act="hint" title="מראה את הצעד הבא מהערך הזה. נספר כקליק">רמז</button><button class="pill" id="backB" data-act="stepBack" title="חזרה לערך הקודם נספרת כקליק">אחורה</button></div>
+    <div class="acts"><button class="lnk" data-act="quit">לעצור</button><button class="lnk" id="hintB" data-act="hint" title="מראה את הצעד הבא מהערך הזה. נספר כקליק ומוריד רבע מהניקוד">רמז</button><button class="pill" id="backB" data-act="stepBack" title="חזרה לערך הקודם נספרת כקליק">אחורה</button></div>
   </div>
 </main>
 <section id="end"></section>
@@ -447,6 +447,7 @@ const player = () => cleanName(store.get('name', ''));
 const time = s => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, z = n => String(n).padStart(2, '0'); return (h ? h + ':' + z(m) : m) + ':' + z(s % 60); };
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date());
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => (Math.random() * 16 | 0).toString(16)));
+const hintsText = n => n === 1 ? 'רמז אחד' : n + ' רמזים';
 const clicksText = n => n === 1 ? 'קליק אחד' : n + ' קליקים';
 let toastT;
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 4500); }
@@ -505,8 +506,8 @@ const local = {
     return { run: r.id, counted: r.counted, elapsed: (Date.now() - r.t0) / 1000 };
   },
   finish(a) {
-    const d = this.db(), r = d.runs.find(r => r.id === a.p_run), c = d.ch.find(c => c.id === r.ch), over = Math.max(0, a.p_clicks - (c.par || 4) - 2);
-    if (r.status === 'run') Object.assign(r, { status: a.p_status, clicks: a.p_clicks, seconds: Math.max(1, a.p_seconds), at: Date.now(), points: a.p_status === 'done' && r.counted && c.kind !== 'custom' ? Math.round(BASE[c.level] * Math.max(.2, 1 - over * .1)) : 0 });
+    const d = this.db(), r = d.runs.find(r => r.id === a.p_run), c = d.ch.find(c => c.id === r.ch), tips = a.p_hints || 0, over = Math.max(0, a.p_clicks - tips - (c.par || 4) - 2);
+    if (r.status === 'run') Object.assign(r, { status: a.p_status, clicks: a.p_clicks, hints: tips, seconds: Math.max(1, a.p_seconds), at: Date.now(), points: a.p_status === 'done' && r.counted && c.kind !== 'custom' ? Math.round(BASE[c.level] * Math.max(.1, Math.max(.2, 1 - over * .1) - tips * .25)) : 0 });
     store.set('db', d);
     return { counted: r.counted, points: r.points, seconds: r.seconds, solution: c.solution, board: this.board1(d, c.id) };
   },
@@ -697,7 +698,7 @@ function askName(then) {
 const withName = fn => player().length > 1 ? fn() : askName(fn);
 
 const rankHtml = (list, val, sub, me) => '<ol class="rank">' + list.map((p, i) => '<li style="--i:' + i + ';--p:' + Math.max(.04, val(p, list)).toFixed(3) + '"' + (keyOf(p.name) === keyOf(me) ? ' class="me"' : '') + '><em class="num">' + (i + 1) + '</em><b>' + esc(p.name) + '</b><small class="num">' + sub(p) + '</small></li>').join('') + '</ol>';
-const boardHtml = (list, me) => list.length ? rankHtml(list.slice(0, 8), (p, l) => l[0].clicks / p.clicks, p => clicksText(p.clicks) + ', ' + time(p.seconds), me) : '<p class="none">עוד אף אחד לא סיים את האתגר הזה.</p>';
+const boardHtml = (list, me) => list.length ? rankHtml(list.slice(0, 8), (p, l) => l[0].clicks / p.clicks, p => clicksText(p.clicks) + (p.hints ? ' (כולל ' + hintsText(p.hints) + ')' : '') + ', ' + time(p.seconds), me) : '<p class="none">עוד אף אחד לא סיים את האתגר הזה.</p>';
 
 let hallTab = 'week';
 async function openHall() {
@@ -823,7 +824,7 @@ async function hint() {
 function showTip(t) {
   sheet('#sheet', '<h2>הצעד הבא</h2><p>בערך "' + esc(t.here) + '" יש קישור אל <b>' + esc(t.next) + '</b>' + (t.left ? '. משם ' + (t.left === 1 ? 'נשאר עוד צעד אחד' : 'נשארים עוד ' + t.left + ' צעדים') + ' ליעד.' : ', וזה היעד!') + '</p>' +
     (t.said ? '<p class="quote">' + esc(t.said[0]) + '<mark>' + esc(t.said[1]) + '</mark>' + esc(t.said[2]) + (t.said[3] ? '<small>' + esc(t.said[3]) + '</small>' : '') + '</p>' : '') +
-    '<p class="fine">הרמז נספר כקליק אחד.</p><div class="row"><button class="pill" data-act="point">להראות לי בערך</button><button class="lnk" data-act="shut">אמצא לבד</button></div>');
+    '<p class="fine">כל רמז נספר כקליק' + (run.counted && run.c.kind !== 'custom' ? ' ומוריד רבע מהניקוד המלא' : '') + '.</p><div class="row"><button class="pill" data-act="point">להראות לי בערך</button><button class="lnk" data-act="shut">אמצא לבד</button></div>');
 }
 async function point() {
   const g = run; shut(); if (!g || !g.tip) return;
@@ -853,11 +854,11 @@ async function finish(status, via, auto) {
   const draw = (r, err) => {
     const pos = r && done ? r.board.findIndex(p => keyOf(p.name) === keyOf(me)) + 1 : 0;
     const say = err ? 'התוצאה לא נשמרה: ' + err : !r ? 'שומר את התוצאה.' : !r.counted ? 'ריצת אימון. בטבלה נשאר הניסיון הראשון שלך.' : !done ? 'האתגר נסגר בלי ניקוד.' : standing(r.board, pos, n);
-    E.innerHTML = '<div><h2>' + esc(g.c.target) + '</h2>' + (done ? '<div class="stats num"><div><b>' + n + '</b>' + (n === 1 ? 'קליק' : 'קליקים') + '</div><div><b>' + time(sec) + '</b>זמן</div>' + (r && r.points ? '<div><b>' + r.points + '</b>נקודות</div>' : '') + '</div>' : '') +
+    E.innerHTML = '<div><h2>' + esc(g.c.target) + '</h2>' + (done ? '<div class="stats num"><div><b>' + n + '</b>' + (n === 1 ? 'קליק' : 'קליקים') + '</div><div><b>' + time(sec) + '</b>זמן</div>' + (r && r.points ? '<div><b>' + r.points + '</b>נקודות</div>' : '') + (g.hints ? '<div><b>' + g.hints + '</b>' + (g.hints === 1 ? 'רמז' : 'רמזים') + '</div>' : '') + '</div>' : '') +
       '<p class="say" role="status">' + esc(say) + '</p><div class="row">' + (err ? '<button class="pill" data-act="resend">לשמור שוב</button>' : '<button class="pill" data-act="again">' + (g.c.kind === 'daily' && nextDaily() ? 'לאתגר היומי ה' + LEVELS[nextDaily()] : 'מסלול חדש') + '</button>') + '<button class="lnk" data-act="share">לאתגר חבר</button><button class="lnk" data-act="back">למסך הפתיחה</button></div></div><div>' +
       (r ? '<h3>טבלת האתגר</h3>' + boardHtml(r.board, me) : '') + (g.path.length > 1 ? '<h3>הדרך שלך</h3>' + way(g.path) : '') + (r && r.solution && r.solution.length > 1 ? '<details class="peek"' + (done ? '' : ' open') + '><summary>להציץ בדרך אפשרית אחת</summary><div id="cpu">' + way(r.solution) + '</div></details>' : '') + '</div>';
   };
-  g.send = async () => { draw(null); try { const r = await rpc('finish', { p_run: g.id, p_status: status, p_clicks: Math.max(1, n), p_seconds: sec, p_via: via || '', p_auto: !!auto }); store.set('run', {}); if (run === g) draw(r); if (r.solution && r.solution.length > 1) explain(r.solution).then(x => { const box = $('#cpu'); if (box && run === g) box.innerHTML = steps(r.solution, x); }, () => {}); } catch (e) { if (run === g) draw(null, e.message); } };
+  g.send = async () => { draw(null); try { const r = await rpc('finish', { p_run: g.id, p_status: status, p_clicks: Math.max(1, n), p_seconds: sec, p_via: via || '', p_auto: !!auto, p_hints: g.hints }); store.set('run', {}); if (run === g) draw(r); if (r.solution && r.solution.length > 1) explain(r.solution).then(x => { const box = $('#cpu'); if (box && run === g) box.innerHTML = steps(r.solution, x); }, () => {}); } catch (e) { if (run === g) draw(null, e.message); } };
   await g.send();
 }
 
