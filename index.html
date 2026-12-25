@@ -97,6 +97,7 @@ dialog h2{font-size:38px;line-height:1.05;font-weight:900;font-stretch:78%;lette
 dialog p{color:#2a2566}
 dialog label{display:block;font-weight:700;margin:20px 0 2px}
 dialog input{width:100%;border:0;border-bottom:3px solid var(--link);border-radius:0;background:none;padding:6px 0;font-size:25px;font-weight:700;color:var(--link);outline:none}
+dialog input::placeholder{color:#a5a0dd;font-weight:500}#cd{width:4.2ch;box-sizing:content-box;font-size:44px;font-weight:900;letter-spacing:.12em;direction:ltr;text-align:center;margin-top:10px;font-variant-numeric:tabular-nums}
 dialog input:focus{border-color:var(--seen)}
 dialog .pill{background:var(--link);color:#fff}dialog .pill:hover{background:var(--seen)}
 .row{display:flex;align-items:center;gap:14px 24px;margin-top:28px;flex-wrap:wrap}
@@ -424,7 +425,7 @@ async function explain(route) {
         r.setStart(box, 0); r.setEndBefore(a); let x = flat(r.toString()); r.setStartAfter(a); r.setEnd(box, box.childNodes.length); let y = flat(r.toString());
         if (x.length > 60) x = '…' + x.slice(-60).replace(/^\S*\s/, ''); if (y.length > 45) y = y.slice(0, 45).replace(/\s\S*$/, '') + '…';
         const nav = a.closest('.navbox'), th = nav && nav.querySelector('th');
-        said = [x, a.textContent.trim(), y, nav ? 'בטבלה' + (th && th.textContent.trim().length < 50 ? '  + flat(th.textContent.trim()) + ' : '') + ' שבתחתית הערך' : ''];
+        said = [x, a.textContent.trim(), y, nav ? 'בטבלה' + (th && th.textContent.trim().length < 50 ? ' "' + flat(th.textContent.trim()) + '"' : '') + ' שבתחתית הערך' : ''];
       }
     }
     out.push(said);
@@ -686,16 +687,77 @@ function marks() {
 /* ---------- לוחות ---------- */
 function sheet(id, html) { const d = $(id); d.innerHTML = html; if (!d.open) d.showModal(); d.scrollTop = 0; return d; }
 const shut = () => document.querySelectorAll('dialog[open]').forEach(d => d.close());
-function askName(then) {
-  const d = sheet('#sheet', '<form><h2>מי רץ?</h2><p>השם יופיע בטבלת המנצחים.</p><label for="nm">שם</label><input id="nm" maxlength="20" autocomplete="off"><p class="err" role="alert"></p><div class="row"><button class="pill">שמירה</button><button type="button" class="lnk" data-act="shut">ביטול</button></div></form>');
-  $('#nm').value = player(); $('#nm').focus();
-  d.querySelector('form').onsubmit = e => {
-    e.preventDefault(); const v = cleanName($('#nm').value);
-    if (v.length < 2) { d.querySelector('.err').textContent = 'צריך לפחות שתי אותיות.'; return; }
-    store.set('name', v); shut(); marks(); if (then) then(); else if (mode === 'daily' && cur) rpc('home', { p_name: v }).then(h => { home = h; present(cur); }, () => {});
+/* בדיקת שם בשרת: true מאושר, false פסול, null אי אפשר לבדוק כרגע (ואז השם לא יוצג לאחרים עד שייבדק) */
+async function nameOk(v) {
+  if (!ONLINE || store.get('nameOk', '') === v) return true;
+  try {
+    const r = await fetch(SUPABASE_URL + '/functions/v1/race-ai', { method: 'POST', headers, body: JSON.stringify({ name: v }), signal: AbortSignal.timeout(12000) }), j = await r.json();
+    if (j.ok === true) store.set('nameOk', v); return typeof j.ok === 'boolean' ? j.ok : null;
+  } catch (e) { return null; }
+}
+const ownerId = () => { let o = store.get('owner', ''); if (!o) { o = uid(); store.set('owner', o); } return o; };
+/* תופס את השם לדפדפן הזה. מחזיר null כשהוא פנוי או שלנו, ואחרת את השם הפנוי הבא */
+async function claimName(v, had, code) {
+  if (!ONLINE || (store.get('claimed', '') === v && store.get('code', ''))) return null;
+  const r = await rpc('claim', { p_name: v, p_owner: ownerId(), p_had: !!had, p_code: code || null });
+  if (r.status === 'taken') return r.suggest;
+  if (r.status !== 'ok') throw new Error(r.status === 'wait' ? 'היו כמה טעויות. נסו שוב בעוד שעה.' : 'זה לא הקוד. אפשר לנסות שוב.');
+  store.set('claimed', v); store.set('code', r.code); return null;
+}
+const TAKEN = 'השם הזה כבר תפוס.', BAD_NAME = 'השם הזה לא מתאים לטבלה. בחרו שם אחר.';
+function askName(then, error) {
+  const d = sheet('#sheet', '<form><h2>מי רץ?</h2><input id="nm" aria-label="השם שלך" placeholder="שם או כינוי" maxlength="20" autocomplete="off"><p class="err" role="alert"></p><div class="row"><button class="pill">שמירה</button><button type="button" class="lnk" data-act="shut">ביטול</button></div>' +
+    (player() && store.get('claimed', '') === player() && store.get('code', '') ? '<p class="fine" style="margin-top:20px">לשחק ממחשב אחר בתור ' + esc(player()) + '? הקוד שלך: <b>' + esc(store.get('code', '')) + '</b></p>' : '') + '</form>');
+  const err = d.querySelector('.err'), btn = d.querySelector('.pill'), form = d.querySelector('form');
+  err.textContent = error || ''; $('#nm').value = player(); $('#nm').focus();
+  form.onsubmit = async e => {
+    e.preventDefault(); if (btn.disabled) return; const v = cleanName($('#nm').value);
+    if (v.length < 2) { err.textContent = 'צריך לפחות שתי אותיות.'; return; }
+    btn.disabled = true; btn.textContent = 'רגע'; err.textContent = '';
+    let ok, other = null, fail = '';
+    try { ok = await nameOk(v); if (ok !== false) other = await claimName(v); } catch (x) { fail = x.message; }
+    if (!form.isConnected || !d.open) return;
+    btn.disabled = false; btn.textContent = 'שמירה';
+    if (ok === false || fail) { err.textContent = fail || BAD_NAME; $('#nm').select(); return; }
+    if (other) { nameTaken(v, other, then); return; }
+    useName(v, then);
   };
 }
-const withName = fn => player().length > 1 ? fn() : askName(fn);
+function useName(v, then) {
+  store.set('name', v); shut(); marks();
+  if (then) then(); else if (mode === 'daily' && cur) rpc('home', { p_name: v }).then(h => { home = h; present(cur); }, () => {});
+}
+/* השם תפוס: ממשיכים איתו בתוספת מספר, בוחרים אחר, או מזדהים בקוד ממחשב אחר */
+function nameTaken(v, other, then) {
+  const d = sheet('#sheet', '<h2>יש כבר ' + esc(v) + '</h2><div class="row" id="pickR"><button class="pill" id="numB">להיות ' + esc(other) + '</button><button class="lnk" id="otherB">שם אחר</button><button class="lnk" id="meB">זה אני</button></div>' +
+    '<form id="codeF" hidden><p>שלוש הספרות מופיעות במחשב הקודם, בלחיצה על השם שלמעלה.</p><input id="cd" aria-label="קוד בן שלוש ספרות" inputmode="numeric" maxlength="3" autocomplete="off" placeholder="000"><div class="row"><button class="pill">זה אני</button><button type="button" class="lnk" id="backN">חזרה</button></div></form><p class="err" role="alert"></p>');
+  const err = d.querySelector('.err'), f = $('#codeF');
+  $('#otherB').onclick = () => { askName(then); $('#nm').value = ''; };
+  $('#meB').onclick = () => { $('#pickR').hidden = true; f.hidden = false; $('#cd').focus(); };
+  $('#backN').onclick = () => nameTaken(v, other, then);
+  f.onsubmit = async e => {
+    e.preventDefault(); const b = f.querySelector('.pill'), c = $('#cd').value.trim(); if (b.disabled) return;
+    if (!/^\d{3}$/.test(c)) { err.textContent = 'הקוד הוא שלוש ספרות.'; return; }
+    b.disabled = true; err.textContent = '';
+    try { await claimName(v, false, c); await nameOk(v); useName(v, then); } catch (x) { err.textContent = x.message; b.disabled = false; $('#cd').select(); }
+  };
+  $('#numB').onclick = async e => {
+    const b = e.currentTarget; b.disabled = true;
+    try { const next = await claimName(other); if (next) nameTaken(v, next, then); else { await nameOk(other); useName(other, then); } }
+    catch (x) { b.disabled = false; err.textContent = x.message; }
+  };
+}
+function dropName(then) { store.set('name', ''); store.set('nameOk', ''); marks(); askName(then, BAD_NAME); }
+/* שם שנשמר לפני שהייתה בדיקה נבדק לפני הזינוק */
+async function withName(fn) {
+  if (player().length < 2) return askName(fn);
+  const v = player();
+  try {
+    if (await nameOk(v) === false) return dropName(fn);
+    const other = await claimName(v, true); if (other) return nameTaken(v, other, fn);
+  } catch (e) { toast(e.message); return; }
+  fn();
+}
 
 const rankHtml = (list, val, sub, me) => '<ol class="rank">' + list.map((p, i) => '<li style="--i:' + i + ';--p:' + Math.max(.04, val(p, list)).toFixed(3) + '"' + (keyOf(p.name) === keyOf(me) ? ' class="me"' : '') + '><em class="num">' + (i + 1) + '</em><b>' + esc(p.name) + '</b><small class="num">' + sub(p) + '</small></li>').join('') + '</ol>';
 const boardHtml = (list, me) => list.length ? rankHtml(list.slice(0, 8), (p, l) => l[0].clicks / p.clicks, p => clicksText(p.clicks) + (p.hints ? ' (כולל ' + hintsText(p.hints) + ')' : '') + ', ' + time(p.seconds), me) : '<p class="none">עוד אף אחד לא סיים את האתגר הזה.</p>';
@@ -783,7 +845,7 @@ async function launch(together) {
     shut(); document.body.classList.add('warp'); space.warp(true);
     if (together && !calm) { const w = $('#wait'); w.classList.add('on'); for (const n of [3, 2, 1]) { w.innerHTML = '<span>' + n + '</span>'; await sleep(850); } w.classList.remove('on'); w.innerHTML = ''; }
     const saved = store.get('run', {}), mine = saved.ch === c.id ? saved : {};
-    const [r, info] = await Promise.all([rpc('start', { p_id: c.id, p_name: player(), p_run: mine.run || null }), describe([c.source, c.target]).catch(() => new Map()), sleep(calm ? 0 : 750)]), src = info.get(c.source), dst = info.get(c.target), same = r.run === mine.run && Array.isArray(mine.path) && mine.path.length > 0;
+    const [r, info] = await Promise.all([rpc('start', { p_id: c.id, p_name: player(), p_run: mine.run || null, p_owner: ownerId() }), describe([c.source, c.target]).catch(() => new Map()), sleep(calm ? 0 : 750)]), src = info.get(c.source), dst = info.get(c.target), same = r.run === mine.run && Array.isArray(mine.path) && mine.path.length > 0;
     const path = same ? mine.path : [src ? src.title : c.source], first = await article(path[path.length - 1]);
     if (!first) throw new Error('ערך המוצא לא זמין כרגע במכלול.');
     if (!same) path[0] = first.title;
@@ -795,7 +857,7 @@ async function launch(together) {
     document.body.classList.add('game'); clearInterval(ticker); ticker = setInterval(() => { $('#clock').textContent = time(elapsed()); }, 250);
     if (same && clicks()) toast('ממשיכים מאיפה שעצרת.');
     setTimeout(() => space.live(false), 1100);
-  } catch (e) { toast(e.message); document.body.classList.remove('game'); run = null; }
+  } catch (e) { document.body.classList.remove('game'); run = null; if (e.message === BAD_NAME) dropName(() => launch()); else if (e.message === TAKEN) { store.set('claimed', ''); withName(() => launch()); } else toast(e.message); }
   space.warp(false); document.body.classList.remove('warp'); starting = false;
 }
 
