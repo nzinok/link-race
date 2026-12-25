@@ -518,7 +518,7 @@ const local = {
 /* ---------- ערוץ חי: מי במסלול, כמה קליקים, וזינוק משותף ---------- */
 let rt;
 function joinLive(id, onCrew, onGo, extra) {
-  const me = uid(); let state = { n: player(), c: 0, d: 0, ...extra };
+  const me = uid(); let state = { n: publicName(), c: 0, d: 0, ...extra };
   const read = list => onCrew(list.filter(p => p && p.n).map(p => ({ id: String(p.id), me: p.id === me, ready: !!p.r, host: !!p.h, name: cleanName(p.n), clicks: Math.max(0, Math.min(999, p.c | 0)), done: !!p.d })));
   if (ONLINE) {
     let ready = false, ch, v = 0; const fresh = new Map();
@@ -705,7 +705,21 @@ async function claimName(v, had, code) {
   store.set('claimed', v); store.set('code', r.code); return null;
 }
 const TAKEN = 'השם הזה כבר תפוס.', BAD_NAME = 'השם הזה לא מתאים לטבלה. בחרו שם אחר.';
-function askName(then, error) {
+/* עד שהשם נבדק, שחקנים אחרים רואים "שחקן חדש" */
+const publicName = () => !ONLINE || store.get('nameOk', '') === player() ? player() : 'שחקן חדש';
+/* הבדיקה רצה ברקע והשחקן כבר משחק. שם שנפסל מוחלף אחרי המשחק */
+let badName = '';
+function checkLater(v) {
+  if (!ONLINE || store.get('nameOk', '') === v) return;
+  nameOk(v).then(ok => {
+    if (player() !== v) return;
+    if (ok === true && run && run.live) run.live.set({ n: v });
+    if (ok === false) { badName = v; if (!run && !starting) askAgain(); }
+  });
+}
+function askAgain() { if (badName && badName === player()) { badName = ''; dropName(); } }
+/* strict: במסך "משחקים ביחד" השם נראה מיד לכולם, ולכן שם מחכים לבדיקה */
+function askName(then, error, strict) {
   const d = sheet('#sheet', '<form><h2>מי רץ?</h2><input id="nm" aria-label="השם שלך" placeholder="שם או כינוי" maxlength="20" autocomplete="off"><p class="err" role="alert"></p><div class="row"><button class="pill">שמירה</button><button type="button" class="lnk" data-act="shut">ביטול</button></div>' +
     (player() && store.get('claimed', '') === player() && store.get('code', '') ? '<p class="fine" style="margin-top:20px">לשחק ממחשב אחר בתור ' + esc(player()) + '? הקוד שלך: <b>' + esc(store.get('code', '')) + '</b></p>' : '') + '</form>');
   const err = d.querySelector('.err'), btn = d.querySelector('.pill'), form = d.querySelector('form');
@@ -715,46 +729,47 @@ function askName(then, error) {
     if (v.length < 2) { err.textContent = 'צריך לפחות שתי אותיות.'; return; }
     btn.disabled = true; btn.textContent = 'רגע'; err.textContent = '';
     let ok, other = null, fail = '';
-    try { ok = await nameOk(v); if (ok !== false) other = await claimName(v); } catch (x) { fail = x.message; }
+    try { ok = strict ? await nameOk(v) : true; if (ok !== false) other = await claimName(v); } catch (x) { fail = x.message; }
     if (!form.isConnected || !d.open) return;
     btn.disabled = false; btn.textContent = 'שמירה';
     if (ok === false || fail) { err.textContent = fail || BAD_NAME; $('#nm').select(); return; }
-    if (other) { nameTaken(v, other, then); return; }
+    if (other) { nameTaken(v, other, then, strict); return; }
     useName(v, then);
   };
 }
 function useName(v, then) {
-  store.set('name', v); shut(); marks();
+  store.set('name', v); shut(); marks(); checkLater(v);
   if (then) then(); else if (mode === 'daily' && cur) rpc('home', { p_name: v }).then(h => { home = h; present(cur); }, () => {});
 }
 /* השם תפוס: ממשיכים איתו בתוספת מספר, בוחרים אחר, או מזדהים בקוד ממחשב אחר */
-function nameTaken(v, other, then) {
+function nameTaken(v, other, then, strict) {
   const d = sheet('#sheet', '<h2>יש כבר ' + esc(v) + '</h2><div class="row" id="pickR"><button class="pill" id="numB">להיות ' + esc(other) + '</button><button class="lnk" id="otherB">שם אחר</button><button class="lnk" id="meB">זה אני</button></div>' +
     '<form id="codeF" hidden><p>שלוש הספרות מופיעות במחשב הקודם, בלחיצה על השם שלמעלה.</p><input id="cd" aria-label="קוד בן שלוש ספרות" inputmode="numeric" maxlength="3" autocomplete="off" placeholder="000"><div class="row"><button class="pill">זה אני</button><button type="button" class="lnk" id="backN">חזרה</button></div></form><p class="err" role="alert"></p>');
   const err = d.querySelector('.err'), f = $('#codeF');
-  $('#otherB').onclick = () => { askName(then); $('#nm').value = ''; };
+  $('#otherB').onclick = () => { askName(then, '', strict); $('#nm').value = ''; };
   $('#meB').onclick = () => { $('#pickR').hidden = true; f.hidden = false; $('#cd').focus(); };
-  $('#backN').onclick = () => nameTaken(v, other, then);
+  $('#backN').onclick = () => nameTaken(v, other, then, strict);
   f.onsubmit = async e => {
     e.preventDefault(); const b = f.querySelector('.pill'), c = $('#cd').value.trim(); if (b.disabled) return;
     if (!/^\d{3}$/.test(c)) { err.textContent = 'הקוד הוא שלוש ספרות.'; return; }
     b.disabled = true; err.textContent = '';
-    try { await claimName(v, false, c); await nameOk(v); useName(v, then); } catch (x) { err.textContent = x.message; b.disabled = false; $('#cd').select(); }
+    try { await claimName(v, false, c); if (strict) await nameOk(v); useName(v, then); } catch (x) { err.textContent = x.message; b.disabled = false; $('#cd').select(); }
   };
   $('#numB').onclick = async e => {
     const b = e.currentTarget; b.disabled = true;
-    try { const next = await claimName(other); if (next) nameTaken(v, next, then); else { await nameOk(other); useName(other, then); } }
+    try { const next = await claimName(other); if (next) nameTaken(v, next, then, strict); else { if (strict) await nameOk(other); useName(other, then); } }
     catch (x) { b.disabled = false; err.textContent = x.message; }
   };
 }
-function dropName(then) { store.set('name', ''); store.set('nameOk', ''); marks(); askName(then, BAD_NAME); }
+function dropName(then, strict) { store.set('name', ''); store.set('nameOk', ''); marks(); askName(then, BAD_NAME, strict); }
 /* שם שנשמר לפני שהייתה בדיקה נבדק לפני הזינוק */
-async function withName(fn) {
-  if (player().length < 2) return askName(fn);
+async function withName(fn, strict) {
+  if (player().length < 2) return askName(fn, '', strict);
   const v = player();
   try {
-    if (await nameOk(v) === false) return dropName(fn);
-    const other = await claimName(v, true); if (other) return nameTaken(v, other, fn);
+    if (strict && await nameOk(v) === false) return dropName(fn, true);
+    const other = await claimName(v, true); if (other) return nameTaken(v, other, fn, strict);
+    checkLater(v);
   } catch (e) { toast(e.message); return; }
   fn();
 }
@@ -827,7 +842,7 @@ function openLobby(guest) {
         : ready ? 'סימנת שאפשר להתחיל. מחכים לזינוק של ' + boss.name + '.' : 'כשאפשר להתחיל, לחצו "אני מוכן".';
     }, () => launch(true), { h: mine ? 1 : 0, r: 0 });
     lobby.ready = () => { ready = !ready; lobby.set({ r: ready ? 1 : 0 }); };
-  });
+  }, true);
 }
 async function copy(text, ok) {
   try { await navigator.clipboard.writeText(text); toast(ok); }
@@ -927,6 +942,7 @@ async function finish(status, via, auto) {
 function leave() {
   if (run) { if (run.live) run.live.leave(); run = null; } clearInterval(ticker); shut(); $('#rivals').innerHTML = ''; document.body.classList.remove('moving'); $('#end').className = ''; space.live(true); document.body.classList.remove('game', 'won');
   setTimeout(() => { if (!run) $('#window').replaceChildren(); }, 1000);
+  setTimeout(askAgain, 700);
 }
 
 /* ---------- אירועים ---------- */
