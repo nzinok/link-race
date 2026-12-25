@@ -833,6 +833,13 @@ function openLobby(guest) {
     lobby.ready = () => { ready = !ready; lobby.set({ r: ready ? 1 : 0 }); };
   }, true);
 }
+/* שיתוף התוצאה: מוצא, יעד, קליקים וזמן, בלי לגלות את הדרך */
+function shareResult() {
+  const g = run; if (!g) return; const n = clicks(), sec = Math.max(1, Math.round((g.stop - g.t0) / 1000));
+  const text = 'מרוץ קישורים\nהגעתי מ"' + g.c.source + '" אל "' + g.c.target + '"\nב' + (n === 1 ? '' : '־') + clicksText(n) + ', בזמן ' + time(sec) + '\n' + location.href.split(/[?#]/)[0] + '?c=' + g.c.id;
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) navigator.share({ text }).catch(e => { if (e.name !== 'AbortError') copy(text, 'התוצאה הועתקה.'); });
+  else copy(text, 'התוצאה הועתקה. אפשר להדביק אותה בכל מקום.');
+}
 async function copy(text, ok) {
   try { await navigator.clipboard.writeText(text); toast(ok); }
   catch (e) { const t = document.createElement('textarea'); t.value = text; ($('dialog[open]') || document.body).append(t); t.select(); let done = false; try { done = document.execCommand('copy'); } catch (x) {} t.remove(); toast(done ? ok : text); }
@@ -919,7 +926,7 @@ async function finish(status, via, auto) {
   const draw = (r, err) => {
     const say = err ? 'התוצאה לא נשמרה: ' + err : !r ? 'שומר את התוצאה.' : !r.counted ? (done ? 'ריצה חוזרת. אצל האחרים מופיע הניסיון הראשון שלך.' : 'אפשר לנסות שוב מתי שרוצים.') : !done ? 'האתגר נסגר. אפשר לנסות שוב, בלי ניקוד.' : company(r.routes || [], g.path);
     E.innerHTML = '<div><h2>' + esc(g.c.target) + '</h2>' + (done ? '<div class="stats num"><div><b>' + n + '</b>' + (n === 1 ? 'קליק' : 'קליקים') + '</div><div><b>' + time(sec) + '</b>זמן</div>' + (r && r.points ? '<div><b>' + r.points + '</b>נקודות</div>' : '') + (g.hints ? '<div><b>' + g.hints + '</b>' + (g.hints === 1 ? 'רמז' : 'רמזים') + '</div>' : '') + '</div>' : '') +
-      '<p class="say" role="status">' + esc(say) + '</p><div class="row">' + (err ? '<button class="pill" data-act="resend">לשמור שוב</button>' : '<button class="pill" data-act="again">' + (g.c.kind === 'daily' && nextDaily() ? 'לאתגר היומי ה' + LEVELS[nextDaily()] : 'מסלול חדש') + '</button>') + '<button class="lnk" data-act="share">לאתגר חבר</button><button class="lnk" data-act="back">למסך הפתיחה</button></div></div><div>' +
+      '<p class="say" role="status">' + esc(say) + '</p><div class="row">' + (err ? '<button class="pill" data-act="resend">לשמור שוב</button>' : '<button class="pill" data-act="again">' + (g.c.kind === 'daily' && nextDaily() ? 'לאתגר היומי ה' + LEVELS[nextDaily()] : 'מסלול חדש') + '</button>') + (done ? '<button class="lnk" data-act="result">שיתוף התוצאה</button>' : '<button class="lnk" data-act="share">לאתגר חבר</button>') + '<button class="lnk" data-act="back">למסך הפתיחה</button></div></div><div>' +
       (done && r ? '<h3>' + ((r.routes || []).some(x => !x.me) ? 'כך הגיעו כולם' : 'כך הגעת') + '</h3>' + routesHtml(r.routes || [], g.path, { points: r.points, hints: g.hints }) : g.path.length > 1 ? '<h3>הדרך שלך</h3>' + way(g.path) : '') + (r && r.solution && r.solution.length > 1 ? '<details class="peek"' + (done ? '' : ' open') + '><summary>להציץ בדרך אפשרית אחת</summary><div id="cpu">' + way(r.solution) + '</div></details>' : '') + '</div>';
   };
   g.send = async () => { draw(null); try { const r = await rpc('finish', { p_run: g.id, p_status: status, p_clicks: Math.max(1, n), p_seconds: sec, p_via: via || '', p_auto: !!auto, p_hints: g.hints, p_path: g.path }); store.set('run', {}); if (run === g) draw(r); if (r.solution && r.solution.length > 1) explain(r.solution).then(x => { const box = $('#cpu'); if (box && run === g) box.innerHTML = steps(r.solution, x); }, () => {}); } catch (e) { if (run === g) draw(null, e.message); } };
@@ -942,6 +949,7 @@ document.addEventListener('click', e => {
     liveGo: () => { lobby.go(); launch(true); }, copyRoom: () => copy(roomUrl(), 'הקישור הועתק.'),
     hint, point, stepBack: () => travel(run.path[run.path.length - 2]), quit: () => sheet('#sheet', '<h2>לעצור כאן?</h2><p>תוצג דרך אפשרית אחת, והאתגר ייסגר בלי ניקוד.</p><div class="row"><button class="pill" data-act="shut">ממשיכים לרוץ</button><button class="lnk" data-act="quitYes">לעצור</button></div>'),
     quitYes: () => finish('quit', '', false), resend: () => run.send(), again: () => { const c = run.c, next = c.kind === 'daily' && nextDaily(); leave(); if (next) choose('daily', next); else choose('open', c.level); }, back: () => { const c = run.c; leave(); if (c.kind === 'daily') choose('daily', c.level); },
+    result: shareResult,
     share: () => copy('מ' + run.c.source + ' אל ' + run.c.target + ', רק בלחיצות על קישורים. ' + location.href.split(/[?#]/)[0] + '?c=' + run.c.id, 'הקישור הועתק.')
   };
   if (acts[d.act]) acts[d.act]();
