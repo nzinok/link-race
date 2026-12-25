@@ -102,6 +102,7 @@ dialog input:focus{border-color:var(--seen)}
 dialog .pill{background:var(--link);color:#fff}dialog .pill:hover{background:var(--seen)}
 .row{display:flex;align-items:center;gap:14px 24px;margin-top:28px;flex-wrap:wrap}
 .err{color:#c0123c!important;font-weight:700;min-height:1.5em;margin-top:10px}
+#sheet.cardy{width:min(560px,calc(100vw - 28px),calc(100dvh - 190px));min-width:min(340px,calc(100vw - 28px));padding:18px 18px 24px}#card canvas{display:block;width:100%;border-radius:18px}#sheet.cardy .row{margin:20px 10px 0;gap:12px 20px}
 #sheet.wide{width:min(760px,calc(100vw - 28px))}
 .ways{list-style:none;padding:0;margin:0 0 26px}.ways li{padding:14px 0;border-bottom:2px solid #dedbff}.ways li:last-child{border:0}
 .ways b{display:block;font-size:24px;font-weight:850;font-stretch:84%;line-height:1.3;overflow-wrap:anywhere}.ways b span{display:inline-block}
@@ -421,6 +422,35 @@ async function explain(route) {
   return out;
 }
 
+/* ---------- כרטיס תוצאה מעוצב: מוצא, יעד, קליקים וזמן בלבד ---------- */
+function resultCard({ source, target, clicks: n, seconds }) {
+  const S = 1080, P = 84, cv = document.createElement('canvas'); cv.width = cv.height = S; const x = cv.getContext('2d'), F = "'Noto Sans Hebrew Variable',Arial,sans-serif";
+  const g = x.createRadialGradient(S * .74, S * .26, 0, S * .74, S * .26, S * 1.05); g.addColorStop(0, '#9447ff'); g.addColorStop(.42, '#7a2be8'); g.addColorStop(1, '#3a0b94'); x.fillStyle = g; x.fillRect(0, 0, S, S);
+  x.direction = 'rtl'; x.textBaseline = 'alphabetic'; x.fillStyle = '#fff';
+  const put = (t, px, y, font, align, a = 1) => { x.font = font; x.textAlign = align; x.globalAlpha = a; x.fillText(t, px, y); x.globalAlpha = 1; };
+  /* מילים מרחפות, חלשות, רק בשוליים שבין הטקסטים */
+  const words = shuffle(POOL.flat().filter(t => t.length < 11 && t !== source && t !== target));
+  [[250, 150, 40], [560, 118, 24], [330, 250, 26], [170, 385, 34], [470, 455, 20], [930, 600, 36], [760, 690, 24], [945, 735, 22], [560, 640, 18]].forEach(([a, b, z], i) => put(words[i], a, b, '600 ' + z + 'px ' + F, 'center', .16));
+  const fit = (t, w, max, style) => { let z = max; for (; z > 40; z -= 2) { x.font = style + ' ' + z + 'px ' + F; if (x.measureText(t).width <= w) break; } return z; };
+  put('מרוץ קישורים', S - P, 128, '800 condensed 46px ' + F, 'right');
+  const a = fit(source, S - P * 2, 176, '900 condensed'), b = fit(target, S * .72, 128, '300'), y1 = 410, y2 = 690;
+  put(source, S - P, y1, '900 condensed ' + a + 'px ' + F, 'right'); const wa = x.measureText(source).width;
+  put(target, P, y2, '300 ' + b + 'px ' + F, 'left'); const wb = x.measureText(target).width;
+  const u1 = y1 + 44, u2 = y2 + 40, x1 = S - P - wa, x2 = P + wb;
+  x.strokeStyle = '#fff'; x.lineWidth = 9; x.lineCap = x.lineJoin = 'round'; x.beginPath(); x.moveTo(S - P, u1); x.lineTo(Math.max(x1, P), u1);
+  if (x1 - x2 > 200) { const k = Math.max(130, (x1 - x2) * .6); x.bezierCurveTo(x1 - k, u1, x2 + k, u2, x2, u2); }
+  else { /* השמות חופפים: הקו מתפתל בין השורות במקום לחצות את היעד */
+    const m = (u1 + y2 - b * .74) / 2, r = (m - u1) * 1.3, R = (u2 - m) * .66, e = Math.min(S - P - R * .75, Math.max(x2 + 34, x1 + 20)), l = Math.max(P * .6 + r * .75, x1);
+    x.lineTo(l, u1); x.bezierCurveTo(l - r, u1, l - r, m, l, m); x.lineTo(e, m); x.bezierCurveTo(e + R, m, e + R, u2, e, u2);
+  }
+  x.lineTo(P, u2); x.stroke();
+  x.fillStyle = '#a8f3ff'; x.beginPath(); x.arc(P, u2, 17, 0, 7); x.fill(); x.fillStyle = '#fff';
+  const stat = (v, l, right) => { x.font = '900 condensed 168px ' + F; const w = x.measureText(v).width; put(v, right, 930, x.font, 'right'); put(l, right, 984, '600 36px ' + F, 'right'); return right - Math.max(w, 120) - 70; };
+  const nx = stat(String(n), n === 1 ? 'קליק' : 'קליקים', S - P); stat(time(seconds), 'זמן', nx);
+  x.direction = 'ltr'; put(location.host + location.pathname.replace(/(index\.html|\/)$/, ''), P, 984, '500 28px ' + F, 'left', .85);
+  return cv;
+}
+
 /* ---------- כלים ---------- */
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -666,7 +696,7 @@ function marks() {
 }
 
 /* ---------- לוחות ---------- */
-function sheet(id, html) { const d = $(id); d.classList.remove('wide'); d.innerHTML = html; if (!d.open) d.showModal(); d.scrollTop = 0; return d; }
+function sheet(id, html) { const d = $(id); d.classList.remove('wide', 'cardy'); d.innerHTML = html; if (!d.open) d.showModal(); d.scrollTop = 0; return d; }
 const shut = () => document.querySelectorAll('dialog[open]').forEach(d => d.close());
 /* בדיקת שם בשרת: true מאושר, false פסול, null אי אפשר לבדוק כרגע (ואז השם לא יוצג לאחרים עד שייבדק) */
 async function nameOk(v) {
@@ -833,12 +863,22 @@ function openLobby(guest) {
     lobby.ready = () => { ready = !ready; lobby.set({ r: ready ? 1 : 0 }); };
   }, true);
 }
-/* שיתוף התוצאה: מוצא, יעד, קליקים וזמן, בלי לגלות את הדרך */
-function shareResult() {
+/* שיתוף התוצאה: תמונה מעוצבת עם מוצא, יעד, קליקים וזמן, בלי לגלות את הדרך */
+async function shareResult() {
   const g = run; if (!g) return; const n = clicks(), sec = Math.max(1, Math.round((g.stop - g.t0) / 1000));
-  const text = 'מרוץ קישורים\nהגעתי מ"' + g.c.source + '" אל "' + g.c.target + '"\nב' + (n === 1 ? '' : '־') + clicksText(n) + ', בזמן ' + time(sec) + '\n' + location.href.split(/[?#]/)[0] + '?c=' + g.c.id;
-  if (navigator.share && matchMedia('(pointer: coarse)').matches) navigator.share({ text }).catch(e => { if (e.name !== 'AbortError') copy(text, 'התוצאה הועתקה.'); });
-  else copy(text, 'התוצאה הועתקה. אפשר להדביק אותה בכל מקום.');
+  const link = location.href.split(/[?#]/)[0] + '?c=' + g.c.id, text = 'מרוץ קישורים\nהגעתי מ"' + g.c.source + '" אל "' + g.c.target + '"\nב' + (n === 1 ? '' : '־') + clicksText(n) + ', בזמן ' + time(sec) + '\n' + link;
+  const cv = resultCard({ source: g.c.source, target: g.c.target, clicks: n, seconds: sec }); cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', text);
+  const blob = new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error()), 'image/png')), name = 'link-race.png';
+  const file = await blob.then(b => new File([b], name, { type: 'image/png' }), () => null), phone = file && matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] });
+  const d = sheet('#sheet', '<div id="card"></div><div class="row"><button class="pill" id="shImg">' + (phone ? 'שיתוף' : 'העתקת התמונה') + '</button><button class="lnk" id="shSave">הורדה</button><button class="lnk" id="shText">טקסט עם קישור</button><button class="lnk" data-act="shut">סגירה</button></div>');
+  d.classList.add('cardy'); $('#card').append(cv);
+  const save = () => { const a = document.createElement('a'), u = URL.createObjectURL(file); a.href = u; a.download = name; d.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); };
+  $('#shSave').onclick = save;
+  $('#shText').onclick = () => copy(text, 'הטקסט הועתק.');
+  $('#shImg').onclick = async () => {
+    if (phone) { navigator.share({ files: [file], text }).catch(e => { if (e.name !== 'AbortError') save(); }); return; }
+    try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); toast('התמונה הועתקה. מדביקים עם Ctrl+V.'); } catch (e) { save(); toast('אי אפשר להעתיק כאן, אז התמונה ירדה למחשב.'); }
+  };
 }
 async function copy(text, ok) {
   try { await navigator.clipboard.writeText(text); toast(ok); }
