@@ -112,6 +112,7 @@ dialog .pill{background:var(--link);color:#fff}dialog .pill:hover{background:var
 .ways b{display:block;font-size:24px;font-weight:850;font-stretch:84%;line-height:1.3;overflow-wrap:anywhere}.ways b span{display:inline-block}
 .ways small,.none small{font-size:14px;font-weight:500;font-stretch:100%;opacity:.75;white-space:nowrap}
 .way{line-height:1.8;font-size:17px;font-weight:500}.way a{color:inherit;text-decoration-thickness:1px;text-underline-offset:4px}.way span{opacity:.6;margin:0 8px}.ways .me b{color:var(--seen)}.way .st{font-weight:850}
+.way em{display:inline-block;font-style:normal;font-size:13px;line-height:1;font-weight:700;padding:4px 9px 5px;margin-inline-end:8px;border-radius:99px;background:#e4defc;color:#4a12a8}#end .way em{background:var(--ice);color:#2c0a78}
 .fine{font-size:15px;color:#4a4590!important}
 .list{padding-inline-start:0;list-style:none;font-size:22px;font-weight:700;line-height:1.75;margin-top:12px}
 .invite{margin-top:16px}.invite .lnk{color:var(--link);font-weight:800;background-size:100% 2px}
@@ -458,15 +459,15 @@ function resultHtml(img, { source, target, link }, alt) {
   return '<div dir="rtl" style="text-align:right;">' + a + 'text-decoration:none;color:#4a12a8;"><img src="' + img + '" width="440" height="440" alt="' + esc(alt) + '" style="display:block;width:440px;height:440px;max-width:100%;border:0;border-radius:18px;"></a>' +
     '<p dir="rtl" style="margin:14px 0 0;' + F + 'font-size:18px;line-height:26px;text-align:right;">' + a + F + 'color:#4a12a8;font-weight:bold;">לשחק את אותו מסלול: ' + esc(source) + ' אל ' + esc(target) + '</a></p></div>';
 }
-/* ---------- כרטיס תוצאה מעוצב: מוצא, יעד, קליקים וזמן בלבד ---------- */
-function resultCard({ source, target, clicks: n, seconds, stops, link }) {
+/* ---------- כרטיס תוצאה מעוצב: מוצא, יעד, קליקים, זמן ורמזים ---------- */
+function resultCard({ source, target, clicks: n, seconds, stops, hints, link }) {
   const S = 1080, P = 84, cv = document.createElement('canvas'); cv.width = cv.height = S; const x = cv.getContext('2d'), F = "'Noto Sans Hebrew Variable',Arial,sans-serif";
   const g = x.createRadialGradient(S * .74, S * .26, 0, S * .74, S * .26, S * 1.05); g.addColorStop(0, '#9447ff'); g.addColorStop(.42, '#7a2be8'); g.addColorStop(1, '#3a0b94'); x.fillStyle = g; x.fillRect(0, 0, S, S);
   x.direction = 'rtl'; x.textBaseline = 'alphabetic'; x.fillStyle = '#fff';
   const put = (t, px, y, font, align, a = 1) => { x.font = font; x.textAlign = align; x.globalAlpha = a; x.fillText(t, px, y); x.globalAlpha = 1; };
   /* מילים מרחפות, חלשות, רק בשוליים שבין הטקסטים */
   const words = shuffle(POOL.flat().filter(t => t.length < 11 && t !== source && t !== target));
-  [[250, 150, 40], [560, 118, 24], [330, 250, 26], [170, 385, 34], [470, 455, 20], [930, 600, 36], [760, 690, 24], [945, 735, 22], [560, 640, 18]].forEach(([a, b, z], i) => put(words[i], a, b, '600 ' + z + 'px ' + F, 'center', .16));
+  [[500, 214, 30], [250, 250, 30], [170, 385, 34], [470, 455, 20], [930, 600, 36], [760, 690, 24], [945, 735, 22], [560, 640, 18]].forEach(([a, b, z], i) => put(words[i], a, b, '600 ' + z + 'px ' + F, 'center', .16));
   const fit = (t, w, max, style) => { let z = max; for (; z > 40; z -= 2) { x.font = style + ' ' + z + 'px ' + F; if (x.measureText(t).width <= w) break; } return z; };
   put('מרוץ קישורים', S - P, 128, '800 condensed 46px ' + F, 'right');
   if (stops) put('עם ' + stops + ' תחנות בדרך', S - P, 186, '600 34px ' + F, 'right', .9);
@@ -482,9 +483,10 @@ function resultCard({ source, target, clicks: n, seconds, stops, link }) {
   }
   x.lineTo(P, u2); x.stroke();
   x.fillStyle = '#a8f3ff'; x.beginPath(); x.arc(P, u2, 17, 0, 7); x.fill(); x.fillStyle = '#fff';
-  const stat = (v, l, right) => { x.font = '900 condensed 168px ' + F; const w = x.measureText(v).width; put(v, right, 930, x.font, 'right'); put(l, right, 984, '600 36px ' + F, 'right'); return right - Math.max(w, 120) - 70; };
-  const nx = stat(String(n), n === 1 ? 'קליק' : 'קליקים', S - P); stat(time(seconds), 'זמן', nx);
-  x.direction = 'ltr'; const L = link.replace(/^https?:\/\//, ''); put(L, P, 984, '600 ' + fit(L, S * .5, 28, '600') + 'px ' + F, 'left', .95);
+  const stats = [[String(n), n === 1 ? 'קליק' : 'קליקים'], [time(seconds), 'זמן'], [String(hints), hints === 1 ? 'רמז' : 'רמזים']], wide = z => { x.font = '900 condensed ' + z + 'px ' + F; return stats.reduce((s, [v]) => s + Math.max(x.measureText(v).width, 120) + 70, -70); };
+  let z = 168; while (z > 60 && wide(z) > S - P * 2) z -= 4;
+  let right = S - P; for (const [v, l] of stats) { x.font = '900 condensed ' + z + 'px ' + F; const w = Math.max(x.measureText(v).width, 120); put(v, right, 930, x.font, 'right'); put(l, right, 984, '600 36px ' + F, 'right'); right -= w + 70; }
+  x.direction = 'ltr'; const L = link.replace(/^https?:\/\//, ''); put(L, P, 122, '600 ' + fit(L, S * .5, 28, '600') + 'px ' + F, 'left', .95);
   return cv;
 }
 
@@ -554,13 +556,13 @@ const local = {
   },
   finish(a) {
     const d = this.db(), r = d.runs.find(r => r.id === a.p_run), c = d.ch.find(c => c.id === r.ch), tips = a.p_hints || 0, over = Math.max(0, a.p_clicks - tips - (c.par || 4) - (c.level === 'plus' ? 5 : 2));
-    if (r.status === 'run') Object.assign(r, { status: a.p_status, clicks: a.p_clicks, hints: tips, path: a.p_path, seconds: Math.max(1, a.p_seconds), at: Date.now(), points: a.p_status === 'done' && r.counted && c.kind !== 'custom' ? Math.round(BASE[c.level] * Math.max(.1, Math.max(.2, 1 - over * .1) - tips * (c.level === 'plus' ? .1 : .25))) : 0 });
+    if (r.status === 'run') Object.assign(r, { status: a.p_status, clicks: a.p_clicks, hints: tips, hint_at: a.p_hint_at || [], path: a.p_path, seconds: Math.max(1, a.p_seconds), at: Date.now(), points: a.p_status === 'done' && r.counted && c.kind !== 'custom' ? Math.round(BASE[c.level] * Math.max(.1, Math.max(.2, 1 - over * .1) - tips * (c.level === 'plus' ? .1 : .25))) : 0 });
     store.set('db', d);
     return { counted: r.counted, points: r.points, seconds: r.seconds, solution: c.solution, routes: r.status === 'done' ? this.ways(d, c.id, r.name) : null };
   },
   ways(d, id, name) {
     const key = c => [c.source, c.target, ...[...(c.via || [])].sort()].join('|'), c0 = d.ch.find(c => c.id === id), seen = new Set();
-    return this.sort(d.ch.filter(c => key(c) === key(c0)).flatMap(c => this.board1(d, c.id)).sort((a, b) => a.at - b.at).filter(r => !seen.has(keyOf(r.name)) && seen.add(keyOf(r.name)))).map(r => ({ name: r.name, path: r.path || null, hints: r.hints || 0, points: r.points || 0, me: keyOf(r.name) === keyOf(name) }));
+    return this.sort(d.ch.filter(c => key(c) === key(c0)).flatMap(c => this.board1(d, c.id)).sort((a, b) => a.at - b.at).filter(r => !seen.has(keyOf(r.name)) && seen.add(keyOf(r.name)))).map(r => ({ name: r.name, path: r.path || null, hints: r.hints || 0, hint_at: r.hint_at || [], points: r.points || 0, me: keyOf(r.name) === keyOf(name) }));
   },
   routes({ p_id, p_name }) { const d = this.db(); return d.runs.some(r => r.ch === p_id && r.status === 'done' && keyOf(r.name) === keyOf(p_name)) ? this.ways(d, p_id, p_name) : null; }
 };
@@ -875,9 +877,14 @@ function groupRoutes(rows, mine) {
   const list = [...by.values()].sort((a, b) => !!b.here - !!a.here || a.path.length - b.path.length || b.who.length - a.who.length);
   return { list, old };
 }
+/* באיזה צעדים ביקשו רמז. כשכמה הלכו באותה דרך ורק חלקם נעזרו, מופיע גם מי */
+function tipsOf(g, now) {
+  const all = [...(g.here ? [{ ...(now || g.mine || {}), name: 'אני' }] : g.first ? [{ ...g.mine, name: 'אני' }] : []), ...g.who];
+  return i => { const l = all.filter(r => (r.hint_at || []).includes(i)); return !l.length ? '' : l.length === all.length ? 'רמז' : 'רמז: ' + l.slice(0, 2).map(r => r.name).join(', ') + (l.length > 2 ? ' ועוד ' + (l.length - 2) : ''); };
+}
 function routesHtml(rows, mine, now) {
   const { list, old } = groupRoutes(rows, mine), note = r => { const x = [r.points ? r.points + ' נק׳' : '', r.hints ? 'עם ' + (r.hints === 1 ? 'רמז' : hintsText(r.hints)) : ''].filter(Boolean).join(', '); return x ? ' <small>' + x + '</small>' : ''; }, nm = r => '<span>' + esc(r.name) + note(r) + '</span>';
-  return '<ul class="ways">' + list.map(g => '<li' + (g.here ? ' class="me"' : '') + '><b>' + [...(g.here ? ['אני' + note(now || g.mine || {})] : g.first ? ['אני, בניסיון הראשון' + note(g.mine)] : []), ...g.who.slice(0, 30).map(nm)].join(', ') + (g.who.length > 30 ? ' ועוד ' + (g.who.length - 30) : '') + '</b>' + way(g.path) + '</li>').join('') + '</ul>' +
+  return '<ul class="ways">' + list.map(g => '<li' + (g.here ? ' class="me"' : '') + '><b>' + [...(g.here ? ['אני' + note(now || g.mine || {})] : g.first ? ['אני, בניסיון הראשון' + note(g.mine)] : []), ...g.who.slice(0, 30).map(nm)].join(', ') + (g.who.length > 30 ? ' ועוד ' + (g.who.length - 30) : '') + '</b>' + way(g.path, tipsOf(g, now)) + '</li>').join('') + '</ul>' +
     (old.length ? '<p class="none">סיימו גם, לפני שהדרכים נשמרו: ' + old.map(nm).join(', ') + '.</p>' : '');
 }
 async function openRoutes() {
@@ -944,7 +951,7 @@ function openLobby(guest) {
 /* שיתוף התוצאה: תמונה מעוצבת עם מוצא, יעד, קליקים וזמן, בלי לגלות את הדרך */
 async function shareResult() {
   const g = run; if (!g) return; const n = clicks(), sec = Math.max(1, Math.round((g.stop - g.t0) / 1000));
-  const site = location.href.split(/[?#]/)[0].replace(/index\.html$/, ''), link = site + '?c=' + g.c.id, text = 'מרוץ קישורים\nהגעתי מ"' + g.c.source + '" אל "' + g.c.target + '"' + (g.via.length ? ', עם ' + g.via.length + ' תחנות בדרך' : '') + '\nב' + (n === 1 ? '' : '־') + clicksText(n) + ', בזמן ' + time(sec) + '\nלשחק את אותו מסלול:\n' + link, data = { source: g.c.source, target: g.c.target, stops: g.via.length, clicks: n, seconds: sec, link };
+  const site = location.href.split(/[?#]/)[0].replace(/index\.html$/, ''), link = site + '?c=' + g.c.id, text = 'מרוץ קישורים\nהגעתי מ"' + g.c.source + '" אל "' + g.c.target + '"' + (g.via.length ? ', עם ' + g.via.length + ' תחנות בדרך' : '') + '\nב' + (n === 1 ? '' : '־') + clicksText(n) + ', בזמן ' + time(sec) + ', ' + (g.hints ? 'עם ' + hintsText(g.hints) : 'בלי רמזים') + '\nלשחק את אותו מסלול:\n' + link, data = { source: g.c.source, target: g.c.target, stops: g.via.length, clicks: n, seconds: sec, hints: g.hints, link };
   const cv = resultCard(data); cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', text);
   const blob = new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error()), 'image/png')), name = 'link-race.png';
   const file = await blob.then(b => new File([b], name, { type: 'image/png' }), () => null), phone = file && matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] });
@@ -996,7 +1003,7 @@ async function launch(together) {
     const path = same ? mine.path : [src ? src.title : c.source], first = await article(path[path.length - 1]);
     if (!first) throw new Error('ערך המוצא לא זמין כרגע במכלול.');
     if (!same) path[0] = first.title;
-    run = { c, id: r.run, counted: r.counted, t0: Date.now() - r.elapsed * 1000, hints: same ? mine.hints || 0 : 0, tip: same ? mine.tip : null, plan: same ? mine.plan : null, via: (c.via || []).map(x => info.get(x) ? info.get(x).title : x), target: dst ? dst.title : c.target, path };
+    run = { c, id: r.run, counted: r.counted, t0: Date.now() - r.elapsed * 1000, hints: same ? mine.hints || 0 : 0, hintAt: same ? mine.hintAt || [] : [], tip: same ? mine.tip : null, plan: same ? mine.plan : null, via: (c.via || []).map(x => info.get(x) ? info.get(x).title : x), target: dst ? dst.title : c.target, path };
     if (lobby) { lobby.leave(); lobby = null; }
     run.live = joinLive(c.id, rivals); run.live.set({ c: clicks() });
     showArticle(first); save(); $('#backB').disabled = path.length < 2;
@@ -1008,7 +1015,7 @@ async function launch(together) {
   space.warp(false); document.body.classList.remove('warp'); starting = false;
 }
 
-const save = () => store.set('run', { ch: run.c.id, run: run.id, path: run.path, hints: run.hints, tip: run.tip || null, plan: run.plan || null });
+const save = () => store.set('run', { ch: run.c.id, run: run.id, path: run.path, hints: run.hints, hintAt: run.hintAt, tip: run.tip || null, plan: run.plan || null });
 function count(hit) { const e = $('#count'), n = clicks(); e.textContent = n; $('#unit').textContent = n === 1 ? 'קליק' : 'קליקים'; if (hit) { e.classList.remove('hit'); void e.offsetWidth; e.classList.add('hit'); } }
 function rivals(crew) {
   const max = Math.max(6, (run && run.c.par || 3) * 3, ...crew.map(p => p.clicks + 1));
@@ -1026,7 +1033,7 @@ async function hint() {
     if (run !== g || g.over) return;
     if (!plan) { const prev = g.path[g.path.length - 2]; toast('לא מצאתי דרך קצרה מכאן. ' + (prev ? 'כדאי לחזור אחורה ולנסות משם.' : 'נסו קישור אחר.') + ' לא נספר קליק.'); return; }
     const said = (await explain(plan.slice(0, 2)))[0]; if (run !== g || g.over) return;
-    g.plan = plan; g.tip = { here, to, next: plan[1], left: plan.length - 2, said }; g.hints++; count(true); g.live.set({ c: clicks() }); save(); showTip(g.tip);
+    g.plan = plan; g.tip = { here, to, next: plan[1], left: plan.length - 2, said }; g.hints++; g.hintAt.push(g.path.length - 1); count(true); g.live.set({ c: clicks() }); save(); showTip(g.tip);
   } catch (e) { toast(e.message + ' לא נספר קליק.'); }
   finally { g.busy = false; b.disabled = false; b.textContent = 'רמז'; document.body.classList.remove('moving'); }
 }
@@ -1042,7 +1049,7 @@ async function point() {
 }
 
 const viaNow = () => (run ? run.via : cur && cur.via) || [];
-const way = l => '<p class="way">' + l.map(t => '<a' + (viaNow().includes(t) ? ' class="st"' : '') + ' href="' + esc(urlOf(t)) + '" target="_blank" rel="noopener">' + esc(t) + '</a>').join('<span>›</span>') + '</p>';
+const way = (l, tip) => '<p class="way">' + l.map((t, i) => (i ? '<span>›</span>' + (tip && tip(i - 1) ? '<em>' + esc(tip(i - 1)) + '</em>' : '') : '') + '<a' + (viaNow().includes(t) ? ' class="st"' : '') + ' href="' + esc(urlOf(t)) + '" target="_blank" rel="noopener">' + esc(t) + '</a>').join('') + '</p>';
 
 /* משפט הסיום: כמה כבר הגיעו, ומי הלך באותה דרך */
 function company(rows, mine) {
@@ -1064,9 +1071,9 @@ async function finish(status, via, auto) {
     const say = err ? 'התוצאה לא נשמרה: ' + err : !r ? 'שומר את התוצאה.' : !r.counted ? (done ? 'ריצה חוזרת. אצל האחרים מופיע הניסיון הראשון שלך.' : 'אפשר לנסות שוב מתי שרוצים.') : !done ? 'האתגר נסגר. אפשר לנסות שוב, בלי ניקוד.' : company(r.routes || [], g.path);
     E.innerHTML = '<div><h2>' + esc(g.c.target) + '</h2>' + (done ? '<div class="stats num"><div><b>' + n + '</b>' + (n === 1 ? 'קליק' : 'קליקים') + '</div><div><b>' + time(sec) + '</b>זמן</div>' + (r && r.points ? '<div><b>' + r.points + '</b>נקודות</div>' : '') + (g.hints ? '<div><b>' + g.hints + '</b>' + (g.hints === 1 ? 'רמז' : 'רמזים') + '</div>' : '') + '</div>' : '') +
       '<p class="say" role="status">' + esc(say) + '</p><div class="row">' + (err ? '<button class="pill" data-act="resend">לשמור שוב</button>' : '<button class="pill" data-act="again">' + (g.c.kind === 'daily' && nextDaily() ? 'לאתגר היומי ה' + LEVELS[nextDaily()] : 'מסלול חדש') + '</button>') + (done ? '<button class="lnk" data-act="result">שיתוף התוצאה</button>' : '<button class="lnk" data-act="share">לאתגר חבר</button>') + '<button class="lnk" data-act="back">למסך הפתיחה</button></div></div><div>' +
-      (done && r ? '<h3>' + ((r.routes || []).some(x => !x.me) ? 'כך הגיעו כולם' : 'כך הגעת') + '</h3>' + routesHtml(r.routes || [], g.path, { points: r.points, hints: g.hints }) : g.path.length > 1 ? '<h3>הדרך שלך</h3>' + way(g.path) : '') + (r && r.solution && r.solution.length > 1 ? '<details class="peek"' + (done ? '' : ' open') + '><summary>להציץ בדרך אפשרית אחת</summary><div id="cpu">' + way(r.solution) + '</div></details>' : '') + '</div>';
+      (done && r ? '<h3>' + ((r.routes || []).some(x => !x.me) ? 'כך הגיעו כולם' : 'כך הגעת') + '</h3>' + routesHtml(r.routes || [], g.path, { points: r.points, hints: g.hints, hint_at: g.hintAt }) : g.path.length > 1 ? '<h3>הדרך שלך</h3>' + way(g.path, i => g.hintAt.includes(i) ? 'רמז' : '') : '') + (r && r.solution && r.solution.length > 1 ? '<details class="peek"' + (done ? '' : ' open') + '><summary>להציץ בדרך אפשרית אחת</summary><div id="cpu">' + way(r.solution) + '</div></details>' : '') + '</div>';
   };
-  g.send = async () => { draw(null); try { const r = await rpc('finish', { p_run: g.id, p_status: status, p_clicks: Math.max(1, n), p_seconds: sec, p_via: via || '', p_auto: !!auto, p_hints: g.hints, p_path: g.path }); store.set('run', {}); if (run === g) draw(r); if (r.solution && r.solution.length > 1) explain(r.solution).then(x => { const box = $('#cpu'); if (box && run === g) box.innerHTML = steps(r.solution, x); }, () => {}); } catch (e) { if (run === g) draw(null, e.message); } };
+  g.send = async () => { draw(null); try { const r = await rpc('finish', { p_run: g.id, p_status: status, p_clicks: Math.max(1, n), p_seconds: sec, p_via: via || '', p_auto: !!auto, p_hints: g.hints, p_path: g.path, p_hint_at: g.hintAt }); store.set('run', {}); if (run === g) draw(r); if (r.solution && r.solution.length > 1) explain(r.solution).then(x => { const box = $('#cpu'); if (box && run === g) box.innerHTML = steps(r.solution, x); }, () => {}); } catch (e) { if (run === g) draw(null, e.message); } };
   await g.send();
 }
 
