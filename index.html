@@ -72,7 +72,7 @@ body.game #window{clip-path:circle(150% at 50% 100%)}
 #hud{position:absolute;inset:auto 12px 0;height:var(--dock);display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:26px;padding:0 14px}
 #goal{min-width:0}
 #goal small{display:block;font-size:14px;line-height:1.2;opacity:.85}
-#goal s{text-decoration:none;opacity:.65}#goal u{text-decoration:none;font-weight:800;color:var(--ice)}
+#goal small.via{font-size:16px}#goal s{text-decoration:none;opacity:.65}#goal u{text-decoration:none;font-weight:800;color:var(--ice)}
 #goal b{display:block;font-size:30px;line-height:1.2;font-weight:800;font-stretch:80%;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #clicks{display:flex;align-items:center;gap:14px}
 #count{font-size:66px;line-height:1;font-weight:900;font-stretch:70%;letter-spacing:-.04em;min-width:1ch;text-align:center;display:inline-block}
@@ -152,7 +152,7 @@ nav{gap:15px;font-size:15px}nav h1{font-size:18px}
 :root{--dock:112px}
 #window{inset:0 0 var(--dock);border-radius:0 0 22px 22px}
 #hud{inset:auto 0 0;grid-template-columns:minmax(0,1fr) auto;gap:2px 14px;padding:8px 16px;align-content:center}
-#goal b{font-size:21px}#goal small{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#count{font-size:38px}#clicks{gap:8px}#clicks div{font-size:13px}#clock{font-size:16px}
+#goal b{font-size:21px}#goal small,#goal small.via{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#count{font-size:38px}#clicks{gap:8px}#clicks div{font-size:13px}#clock{font-size:16px}
 .acts{grid-column:1/-1;justify-self:stretch;justify-content:space-between}.pill{padding:8px 22px;font-size:17px}
 dialog{padding:26px 22px 26px}dialog h2{font-size:31px}
 #end{grid-template-columns:minmax(0,1fr);align-content:start;padding-top:50px}#end .stats b{font-size:46px}#end .stats{gap:12px 32px;margin-top:30px}
@@ -347,10 +347,23 @@ function linkTarget(a) {
 }
 const parsed = p => { const d = new DOMParser().parseFromString(p.text, 'text/html'); d.querySelectorAll('style,script,sup.reference,[style*="display:none"],[style*="display: none"]').forEach(n => n.remove()); return d; };
 
-/* במשחק נחשבים רק קישורים מתוך הטקסט: לא תיבות המידע שבצד, לא טבלאות הניווט שבתחתית */
-const BOX = '.infobox,.navbox,.sidebar,.sistersitebox,.catlinks';
+/* במשחק נחשבים רק קישורים מגוף הערך: לא תיבות המידע והתמונות שבצד, ולא מה שמתחת לערך (ראו גם, לקריאה נוספת, קישורים חיצוניים, הערות שוליים, טבלאות ניווט) */
+const BOX = '.infobox,.navbox,.sidebar,.sistersitebox,.catlinks,.reflist,.references,.thumb,figure,.gallery,.mw-collapsed,.autocollapse';
+const TAIL = /^(רא[וה] (גם|עוד)|לקריאה נוספת|לעיון נוסף|קישורים חיצוניים|הערות שוליים|הערות|ביאורים|ביבליוגרפיה|מקורות)(?![א-ת])/;
+const tails = new WeakMap();
+function tailOf(root) {
+  if (!tails.has(root)) {
+    const set = new Set(); let on = false;
+    for (const e of root.children) { const h = e.tagName === 'H2' ? e : e.classList.contains('mw-heading2') ? e.querySelector('h2') : null; if (h) on = TAIL.test(h.textContent.trim()); if (on) set.add(e); }
+    tails.set(root, set);
+  }
+  return tails.get(root);
+}
 function inSide(a) {
-  for (let e = a.parentElement; e; e = e.parentElement) if (e.matches(BOX) || (e.tagName === 'TABLE' && /float|toccolours/.test((e.getAttribute('style') || '') + ' ' + e.className))) return true;
+  for (let e = a.parentElement; e; e = e.parentElement) {
+    if (e.matches(BOX) || /float\s*:/.test(e.getAttribute('style') || '') || (e.tagName === 'TABLE' && /float|toccolours/.test(e.className))) return true;
+    if (e.parentElement && e.parentElement.classList.contains('mw-parser-output') && tailOf(e.parentElement).has(e)) return true;
+  }
   return false;
 }
 const textLinks = memo(async t => { const p = await article(t), out = new Set(); if (p) parsed(p).querySelectorAll('a').forEach(a => { const x = a.textContent.trim() && linkTarget(a); if (x && !inSide(a)) out.add(x); }); return out; });
@@ -392,11 +405,11 @@ async function travel(title) {
     const p = await article(title); if (run !== g || g.over) return;
     if (!p) { toast('הערך לא זמין לקריאה במכלול. לא נספר קליק.'); return; }
     if (p.title === g.path[g.path.length - 1]) { toast('הקישור מוביל לערך שכבר פתוח. לא נספר קליק.'); return; }
-    g.path.push(p.title); showArticle(p); count(true); g.live.set({ c: clicks() }); save(); $('#backB').disabled = false;
-    if (p.title === g.target && g.leg < g.stops.length - 1) { /* הגענו לתחנה */
-      g.leg++; g.target = g.stops[g.leg]; g.plan = null; showGoal(true); save();
-      toast('הגעת לתחנה: ' + p.title + '. עכשיו אל ' + g.target + (g.leg === g.stops.length - 1 ? ', והיעד הסופי!' : '.'));
-    } else if (p.title === g.target) { g.stop = Date.now(); g.over = true; await sleep(calm ? 0 : 650); if (run === g) { g.over = false; finish('done', g.path[g.path.length - 2], true); } }
+    const fresh = left(g).includes(p.title); g.path.push(p.title); showArticle(p); count(true); g.live.set({ c: clicks() }); save(); $('#backB').disabled = false;
+    const rest = left(g);
+    if (fresh) { g.plan = null; showGoal(true); save(); toast('עברת בתחנה ' + p.title + '. ' + (rest.length ? 'נשארה ' + rest[0] + ', ואז היעד.' : 'עכשיו אל היעד, ' + g.target + '.')); }
+    else if (p.title === g.target && rest.length) toast('זה היעד, אבל עוד לא עברת ב' + (rest.length > 1 ? 'תחנות' : '־' + rest[0]) + '. עוברים שם וחוזרים לכאן.');
+    if (rest.length) { /* עוד לא מסיימים */ } else if (p.title === g.target) { g.stop = Date.now(); g.over = true; await sleep(calm ? 0 : 650); if (run === g) { g.over = false; finish('done', g.path[g.path.length - 2], true); } }
   } catch (e) { toast(e.message + ' לא נספר קליק.'); }
   finally { g.busy = false; document.body.classList.remove('moving'); }
 }
@@ -439,8 +452,19 @@ async function explain(route) {
   return out;
 }
 
+/* אותו כרטיס כ-HTML להדבקה במייל או במסמך: טבלה ועיצוב בתוך התגים, כי תוכנות מייל מוחקות כל דבר אחר. הכפתור נפתח ישר באתגר */
+function resultHtml({ source, target, clicks: n, seconds, stops, link, site }) {
+  const F = 'font-family:Arial,sans-serif;', W = 'color:#ffffff;', td = (css, html) => '<tr><td align="right" dir="rtl" style="' + F + W + css + '">' + html + '</td></tr>';
+  const num = (v, l) => '<td align="right" style="' + F + W + 'padding-left:36px;font-size:44px;line-height:48px;font-weight:bold;">' + v + '<br><span style="font-size:15px;line-height:20px;font-weight:normal;">' + l + '</span></td>';
+  return '<table dir="rtl" cellpadding="0" cellspacing="0" border="0" width="440" bgcolor="#6420cf" style="width:440px;max-width:100%;background-color:#6420cf;border-radius:18px;"><tr><td style="padding:26px 30px 30px;"><table dir="rtl" cellpadding="0" cellspacing="0" border="0" width="100%">' +
+    td('font-size:17px;padding-bottom:18px;', '<a href="' + esc(site) + '" style="' + W + 'text-decoration:none;font-weight:bold;">מרוץ קישורים</a>' + (stops ? ', עם ' + stops + ' תחנות בדרך' : '')) +
+    td('font-size:40px;line-height:46px;font-weight:bold;border-bottom:4px solid #ffffff;padding-bottom:8px;', esc(source)) +
+    '<tr><td align="left" dir="rtl" style="' + F + W + 'font-size:32px;line-height:40px;text-align:left;border-bottom:4px solid #a8f3ff;padding:14px 0 8px;">' + esc(target) + '</td></tr>' +
+    '<tr><td align="right" style="padding:20px 0 22px;"><table dir="rtl" cellpadding="0" cellspacing="0" border="0"><tr>' + num(n, n === 1 ? 'קליק' : 'קליקים') + num(time(seconds), 'זמן') + '</tr></table></td></tr>' +
+    '<tr><td align="right"><table dir="rtl" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="#ffffff" style="background-color:#ffffff;border-radius:24px;padding:12px 26px;"><a href="' + esc(link) + '" style="' + F + 'color:#4a12a8;font-size:18px;font-weight:bold;text-decoration:none;">לשחק את אותו מסלול</a></td></tr></table></td></tr></table></td></tr></table>';
+}
 /* ---------- כרטיס תוצאה מעוצב: מוצא, יעד, קליקים וזמן בלבד ---------- */
-function resultCard({ source, target, clicks: n, seconds, stops }) {
+function resultCard({ source, target, clicks: n, seconds, stops, link }) {
   const S = 1080, P = 84, cv = document.createElement('canvas'); cv.width = cv.height = S; const x = cv.getContext('2d'), F = "'Noto Sans Hebrew Variable',Arial,sans-serif";
   const g = x.createRadialGradient(S * .74, S * .26, 0, S * .74, S * .26, S * 1.05); g.addColorStop(0, '#9447ff'); g.addColorStop(.42, '#7a2be8'); g.addColorStop(1, '#3a0b94'); x.fillStyle = g; x.fillRect(0, 0, S, S);
   x.direction = 'rtl'; x.textBaseline = 'alphabetic'; x.fillStyle = '#fff';
@@ -465,7 +489,7 @@ function resultCard({ source, target, clicks: n, seconds, stops }) {
   x.fillStyle = '#a8f3ff'; x.beginPath(); x.arc(P, u2, 17, 0, 7); x.fill(); x.fillStyle = '#fff';
   const stat = (v, l, right) => { x.font = '900 condensed 168px ' + F; const w = x.measureText(v).width; put(v, right, 930, x.font, 'right'); put(l, right, 984, '600 36px ' + F, 'right'); return right - Math.max(w, 120) - 70; };
   const nx = stat(String(n), n === 1 ? 'קליק' : 'קליקים', S - P); stat(time(seconds), 'זמן', nx);
-  x.direction = 'ltr'; put(location.host + location.pathname.replace(/(index\.html|\/)$/, ''), P, 984, '500 28px ' + F, 'left', .85);
+  x.direction = 'ltr'; const L = link.replace(/^https?:\/\//, ''); put(L, P, 984, '600 ' + fit(L, S * .5, 28, '600') + 'px ' + F, 'left', .95);
   return cv;
 }
 
@@ -539,7 +563,10 @@ const local = {
     store.set('db', d);
     return { counted: r.counted, points: r.points, seconds: r.seconds, solution: c.solution, routes: r.status === 'done' ? this.ways(d, c.id, r.name) : null };
   },
-  ways(d, id, name) { return this.board1(d, id).map(r => ({ name: r.name, path: r.path || null, hints: r.hints || 0, points: r.points || 0, me: keyOf(r.name) === keyOf(name) })); },
+  ways(d, id, name) {
+    const key = c => [c.source, c.target, ...[...(c.via || [])].sort()].join('|'), c0 = d.ch.find(c => c.id === id), seen = new Set();
+    return this.sort(d.ch.filter(c => key(c) === key(c0)).flatMap(c => this.board1(d, c.id)).sort((a, b) => a.at - b.at).filter(r => !seen.has(keyOf(r.name)) && seen.add(keyOf(r.name)))).map(r => ({ name: r.name, path: r.path || null, hints: r.hints || 0, points: r.points || 0, me: keyOf(r.name) === keyOf(name) }));
+  },
   routes({ p_id, p_name }) { const d = this.db(); return d.runs.some(r => r.ch === p_id && r.status === 'done' && keyOf(r.name) === keyOf(p_name)) ? this.ways(d, p_id, p_name) : null; }
 };
 
@@ -668,27 +695,29 @@ const FEW = 25;
 const levelOf = m => m.d === 2 ? (m.ways > 1 ? 'easy' : 'medium') : m.d === 3 ? (m.ways > FEW ? 'medium' : 'hard') : 'hard';
 const heat = m => m.d === 2 ? 1 + 1 / m.ways : m.d === 3 ? 3 + 1 / (1 + m.ways / FEW) : 4.5;
 
-/* קשה+: מוצא, שתי תחנות ויעד. בכל קטע בוחרים את הערך הרחוק ביותר מבין כמה אפשרויות, עד לדרך קצרה של 7 קליקים לפחות */
+/* קשה+: מוצא, שתי תחנות ויעד מתוך המאגר הקשה. את התחנות עוברים בכל סדר, ולכן מעדיפים צירוף שבו הסדר משנה */
 async function buildPlus(kind) {
-  const { pairs, stock } = await rpc('suggest', { p_level: 'medium' }); if (stock < 10) refillAI('medium');
+  const { pairs, stock } = await rpc('suggest', { p_level: 'hard' }); if (stock < 10) refillAI('hard');
   const list = pairs.slice(0, 16), half = Math.ceil(list.length / 2), names = l => l.flatMap(p => [p.source, p.target]);
   const info = new Map([...await describe(names(list.slice(0, half))), ...await describe(names(list.slice(half)))]), bad = [], t = x => info.get(x) && info.get(x).title;
-  const good = (await chunks(list, 4, async p => { const a = info.get(p.source), b = info.get(p.target); if (a && b && a.length > 3000 && b.length > 1500 && a.title !== b.title && await readable(a.title) && await readable(b.title) && await reachable(b.title)) return p; bad.push(p.id); return null; })).filter(Boolean);
-  for (let k = 0; k < Math.min(3, good.length); k++) {
-    const p = good[k], end = t(p.target), used = new Set([t(p.source), end]), stops = []; let here = t(p.source), route = [here];
-    for (let leg = 0; leg < 2; leg++) {
-      const cand = good.filter(x => !used.has(t(x.target))).slice(0, 14), pickd = [];
-      for (let i = 0; i < cand.length && !pickd.some(c => c.m.d > 2); i += 4) pickd.push(...(await Promise.all(cand.slice(i, i + 4).map(async x => { const m = await measure(here, t(x.target)).catch(() => null); return m && m.route && m.d > 1 ? { x, m } : null; }))).filter(Boolean));
-      const c = pickd.sort((a, b) => b.m.d - a.m.d)[0]; if (!c) break;
-      stops.push(c.x); here = t(c.x.target); used.add(here); route = route.concat(c.m.route.slice(1));
+  const good = (await chunks(list, 4, async p => { const a = info.get(p.source), b = info.get(p.target); if (a && b && a.length > 3000 && b.length > 1500 && a.title !== b.title && await readable(a.title) && await readable(b.title) && await reachable(b.title) && (await linksTo(b.title)).from.size >= 10) return p; bad.push(p.id); return null; })).filter(Boolean);
+  const uniq = good.filter((p, i) => good.findIndex(x => t(x.target) === t(p.target)) === i), leg = memo2((a, b) => measure(a, b).catch(() => null)); let best = null;
+  for (let k = 0; k < Math.min(3, uniq.length); k++) {
+    const p = uniq[k], from = t(p.source), end = t(p.target), cand = uniq.filter(x => t(x.target) !== end && t(x.target) !== from).slice(0, 8);
+    const near = (await chunks(cand, 4, async x => { const m = await leg(from, t(x.target)); return m && m.route && m.d > 1 ? { x, m } : null; })).filter(Boolean).sort((a, b) => b.m.d - a.m.d).slice(0, 3);
+    const duos = near.flatMap((a, i) => near.slice(i + 1).map(b => [a.x, b.x]));
+    for (const [A, B] of duos) {
+      const a = t(A.target), b = t(B.target), order = async (x, y) => { const m = await Promise.all([leg(from, x), leg(x, y), leg(y, end)]); return m.every(q => q && q.route && q.d > 1) ? m.reduce((r, q) => r.concat(q.route.slice(1)), [from]) : null; };
+      const [r1, r2] = await Promise.all([order(a, b), order(b, a)]), r = !r1 || (r2 && r2.length < r1.length) ? r2 : r1; if (!r) continue;
+      const score = Math.min(9, r.length - 1) + (r1 && r2 ? Math.min(2, Math.abs(r1.length - r2.length)) * .7 : 1.4);
+      if (!best || score > best.score) best = { score, p, r, stops: shuffle([A, B]) };
     }
-    if (stops.length < 2) continue;
-    const m = await measure(here, end).catch(() => null); if (!m || !m.route || m.d < 2) continue;
-    route = route.concat(m.route.slice(1)); if (route.length - 1 < 7 && k < Math.min(3, good.length) - 1) continue;
-    return rpc('create', { p_kind: kind, p_level: 'plus', p_suggestion: p.id, p_source: null, p_target: null, p_solution: route, p_bad: bad, p_extra: stops.map(x => x.id) });
+    if (best && best.score > 8.5) break;
   }
-  throw new Error('לא נמצא מסלול מתאים. לחצו שוב על הרמה.');
+  if (!best) throw new Error('לא נמצא מסלול מתאים. לחצו שוב על הרמה.');
+  return rpc('create', { p_kind: kind, p_level: 'plus', p_suggestion: best.p.id, p_source: null, p_target: null, p_solution: best.r, p_bad: bad, p_extra: best.stops.map(x => x.id) });
 }
+const memo2 = fn => { const m = new Map(); return (a, b) => { const k = a + '|' + b; if (!m.has(k)) m.set(k, fn(a, b)); return m.get(k); }; };
 
 async function build(kind, lv) {
   if (lv === 'plus') return buildPlus(kind);
@@ -740,8 +769,8 @@ function present(c) {
   $('#seeR').hidden = !(m && m.status === 'done');
   $('#about').textContent = m && m.status === 'done' ? 'סיימת את האתגר הזה היום ב' + (m.clicks === 1 ? '' : '־') + clicksText(m.clicks) + '. אפשר לשחק שוב, בלי ניקוד.'
     : m && m.status === 'quit' ? 'עצרת באתגר הזה היום. אפשר לנסות שוב, בלי ניקוד.'
-    : c.via && c.via.length ? (c.kind === 'daily' ? 'אותו אתגר לכולם, עד חצות. ' : '') + 'עוברים בשתי התחנות לפי הסדר, ומשם ליעד. לוחצים רק על קישורים מתוך הטקסט.'
-    : c.kind === 'daily' ? 'אותו אתגר לכולם, עד חצות. לוחצים על קישורים מתוך הטקסט עד שמגיעים ליעד. הטבלאות שבצד לא נחשבות.' : 'לוחצים על קישורים מתוך הטקסט עד שמגיעים ליעד. הטבלאות שבצד לא נחשבות.';
+    : c.via && c.via.length ? (c.kind === 'daily' ? 'אותו אתגר לכולם, עד חצות. ' : '') + 'עוברים בשתי התחנות, באיזה סדר שרוצים, ומסיימים ביעד. לוחצים רק על קישורים מתוך הטקסט.'
+    : c.kind === 'daily' ? 'אותו אתגר לכולם, עד חצות. לוחצים על קישורים מתוך הטקסט עד שמגיעים ליעד. מה שבצד ומה שמתחת לערך לא נחשב.' : 'לוחצים על קישורים מתוך הטקסט עד שמגיעים ליעד. מה שבצד ומה שמתחת לערך לא נחשב.';
 }
 function marks() {
   document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === mode));
@@ -897,7 +926,7 @@ function openLobby(guest) {
     if (lobby) lobby.leave();
     const id = cur.id; let mine = guest !== true, ready = false; /* נשמר לחלון הזה בלבד, כדי שרענון לא יחליף מפעיל */
     try { if (mine) sessionStorage.setItem('race2_host', id); else mine = sessionStorage.getItem('race2_host') === id; } catch (e) {}
-    sheet('#sheet', '<h2>משחקים ביחד</h2><p>כולם יוצאים באותה שנייה מ<b>' + esc(cur.source) + '</b> ' + (cur.via && cur.via.length ? 'דרך <b>' + cur.via.map(esc).join('</b> ו<b>') + '</b> ' : '') + 'אל <b>' + esc(cur.target) + '</b>, כל אחד במחשב שלו.</p>' +
+    sheet('#sheet', '<h2>משחקים ביחד</h2><p>כולם יוצאים באותה שנייה מ<b>' + esc(cur.source) + '</b> ' + (cur.via && cur.via.length ? 'דרך <b>' + cur.via.map(esc).join('</b> ו<b>') + '</b>, באיזה סדר שרוצים, ' : '') + 'אל <b>' + esc(cur.target) + '</b>, כל אחד במחשב שלו.</p>' +
       '<div class="invite"><button type="button" class="lnk" data-act="copyRoom">העתקת הקישור לחברים</button></div><ul class="crew" aria-live="polite"></ul><p class="state" role="status"></p>' +
       '<div class="row"><button class="pill" data-act="liveGo" hidden>זינוק לכולם</button><button class="pill" data-act="ready" aria-pressed="false" hidden>אני מוכן</button><button class="lnk" data-act="shut">יציאה</button></div>' + (ONLINE ? '' : '<p class="fine">בלי שרת זה עובד רק בין חלונות באותו דפדפן.</p>'));
     lobby = joinLive(id + ':room', crew => {
@@ -920,15 +949,18 @@ function openLobby(guest) {
 /* שיתוף התוצאה: תמונה מעוצבת עם מוצא, יעד, קליקים וזמן, בלי לגלות את הדרך */
 async function shareResult() {
   const g = run; if (!g) return; const n = clicks(), sec = Math.max(1, Math.round((g.stop - g.t0) / 1000));
-  const link = location.href.split(/[?#]/)[0] + '?c=' + g.c.id, text = 'מרוץ קישורים\nהגעתי מ"' + g.c.source + '" אל "' + g.c.target + '"' + (g.stops.length > 1 ? ', עם ' + (g.stops.length - 1) + ' תחנות בדרך' : '') + '\nב' + (n === 1 ? '' : '־') + clicksText(n) + ', בזמן ' + time(sec) + '\n' + link;
-  const cv = resultCard({ source: g.c.source, target: g.c.target, stops: g.stops.length - 1, clicks: n, seconds: sec }); cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', text);
+  const site = location.href.split(/[?#]/)[0].replace(/index\.html$/, ''), link = site + '?c=' + g.c.id, text = 'מרוץ קישורים\nהגעתי מ"' + g.c.source + '" אל "' + g.c.target + '"' + (g.via.length ? ', עם ' + g.via.length + ' תחנות בדרך' : '') + '\nב' + (n === 1 ? '' : '־') + clicksText(n) + ', בזמן ' + time(sec) + '\nלשחק את אותו מסלול:\n' + link, data = { source: g.c.source, target: g.c.target, stops: g.via.length, clicks: n, seconds: sec, link, site };
+  const cv = resultCard(data); cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', text);
   const blob = new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error()), 'image/png')), name = 'link-race.png';
   const file = await blob.then(b => new File([b], name, { type: 'image/png' }), () => null), phone = file && matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] });
-  const d = sheet('#sheet', '<div id="card"></div><div class="row"><button class="pill" id="shImg">' + (phone ? 'שיתוף' : 'העתקת התמונה') + '</button><button class="lnk" id="shSave">הורדה</button><button class="lnk" id="shText">טקסט עם קישור</button><button class="lnk" data-act="shut">סגירה</button></div>');
+  const d = sheet('#sheet', '<div id="card"></div><div class="row">' + (phone ? '<button class="pill" id="shImg">שיתוף</button><button class="lnk" id="shRich">העתקה עם קישור</button>' : '<button class="pill" id="shRich">העתקה עם קישור</button><button class="lnk" id="shImg">העתקת תמונה</button>') + '<button class="lnk" id="shSave">הורדת תמונה</button><button class="lnk" data-act="shut">סגירה</button></div>');
   d.classList.add('cardy'); $('#card').append(cv);
   const save = () => { const a = document.createElement('a'), u = URL.createObjectURL(file); a.href = u; a.download = name; d.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); };
   $('#shSave').onclick = save;
-  $('#shText').onclick = () => copy(text, 'הטקסט הועתק.');
+  /* במייל ובמסמך מודבק כרטיס מעוצב עם כפתור, ובהודעות מודבק טקסט עם הקישור */
+  $('#shRich').onclick = async () => {
+    try { await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([resultHtml(data)], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) })]); toast('הועתק עם קישור לאתגר. מדביקים עם Ctrl+V.'); } catch (e) { copy(text, 'הטקסט והקישור הועתקו.'); }
+  };
   $('#shImg').onclick = async () => {
     if (phone) { navigator.share({ files: [file], text }).catch(e => { if (e.name !== 'AbortError') save(); }); return; }
     try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); toast('התמונה הועתקה. מדביקים עם Ctrl+V.'); } catch (e) { save(); toast('אי אפשר להעתיק כאן, אז התמונה ירדה למחשב.'); }
@@ -944,11 +976,20 @@ let run = null, ticker, starting = false;
 const elapsed = () => run ? ((run.stop || Date.now()) - run.t0) / 1000 : 0;
 const clicks = () => run.path.length - 1 + run.hints;
 
-/* היעד הנוכחי, וברמת קשה+ גם התחנות שלפניו ואחריו */
+/* היעד, וברמת קשה+ גם התחנות שעוד נשארו. את התחנות עוברים בכל סדר */
+const left = g => g.via.filter(x => !g.path.includes(x));
 function showGoal(hit) {
-  const g = run, n = g.stops.length, b = $('#goal b'); b.textContent = g.target;
-  $('#goal small').innerHTML = n === 1 ? 'היעד' : g.stops.map((x, i) => i < g.leg ? '<s>' + esc(x) + ' ✓</s>' : i === g.leg ? '<u>' + (i === n - 1 ? 'היעד' : 'תחנה ' + (i + 1)) + '</u>' : esc(x)).join(' › ');
-  if (hit && !calm) b.animate([{ transform: 'translateY(26px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 500, easing: 'cubic-bezier(.2,.9,.2,1)' });
+  const g = run, rest = left(g); $('#goal b').textContent = g.target;
+  $('#goal small').innerHTML = !g.via.length ? 'היעד' : (rest.length ? 'קודם ' : '') + g.via.map(x => rest.includes(x) ? '<u>' + esc(x) + '</u>' : '<s>' + esc(x) + ' ✓</s>').join(' ו') + (rest.length ? ', ואז אל' : ' ועכשיו אל');
+  $('#goal small').classList.toggle('via', g.via.length > 0);
+  if (hit && !calm) $('#goal').animate([{ transform: 'translateY(22px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 500, easing: 'cubic-bezier(.2,.9,.2,1)' });
+}
+/* לאן הרמז מכוון: כשנשארו שתי תחנות, זו שמתחיל בה הסדר הקצר יותר */
+const legOf = memo2((a, b) => measure(a, b).then(m => m.d, () => 5));
+async function nextStop(g, here) {
+  const [a, b] = left(g); if (!a) return g.target; if (!b) return a;
+  const [ha, hb, ab, ba, at, bt] = await Promise.all([legOf(here, a), legOf(here, b), legOf(a, b), legOf(b, a), legOf(a, g.target), legOf(b, g.target)]);
+  return ha + ab + bt <= hb + ba + at ? a : b;
 }
 async function launch(together) {
   if (!cur || starting || run) return; starting = true; const c = cur;
@@ -960,9 +1001,7 @@ async function launch(together) {
     const path = same ? mine.path : [src ? src.title : c.source], first = await article(path[path.length - 1]);
     if (!first) throw new Error('ערך המוצא לא זמין כרגע במכלול.');
     if (!same) path[0] = first.title;
-    run = { c, id: r.run, counted: r.counted, t0: Date.now() - r.elapsed * 1000, hints: same ? mine.hints || 0 : 0, tip: same ? mine.tip : null, plan: same ? mine.plan : null, stops: [...(c.via || []), c.target].map(x => info.get(x) ? info.get(x).title : x), leg: 0, path };
-    for (const x of path.slice(1)) if (x === run.stops[run.leg] && run.leg < run.stops.length - 1) run.leg++;
-    run.target = run.stops[run.leg];
+    run = { c, id: r.run, counted: r.counted, t0: Date.now() - r.elapsed * 1000, hints: same ? mine.hints || 0 : 0, tip: same ? mine.tip : null, plan: same ? mine.plan : null, via: (c.via || []).map(x => info.get(x) ? info.get(x).title : x), target: dst ? dst.title : c.target, path };
     if (lobby) { lobby.leave(); lobby = null; }
     run.live = joinLive(c.id, rivals); run.live.set({ c: clicks() });
     showArticle(first); save(); $('#backB').disabled = path.length < 2;
@@ -984,20 +1023,20 @@ function rivals(crew) {
 /* רמז: הצעד הבא מהערך שפתוח עכשיו. הדרך מחושבת מחדש בכל פעם שהשחקן סוטה ממנה */
 async function hint() {
   const g = run; if (!g || g.over || g.busy) return;
-  const here = g.path[g.path.length - 1], b = $('#hintB');
+  const here = g.path[g.path.length - 1], b = $('#hintB'); let to = g.plan ? g.plan[g.plan.length - 1] : g.target;
   if (g.tip && g.tip.here === here) { showTip(g.tip); return; } /* אותו רמז שוב, בלי לחייב */
   g.busy = true; b.disabled = true; b.textContent = 'מחשב דרך'; document.body.classList.add('moving');
   try {
-    const at = (g.plan || []).indexOf(here), plan = at > -1 && at < g.plan.length - 1 ? g.plan.slice(at) : await routeFrom(here, g.target);
+    const at = (g.plan || []).indexOf(here), plan = at > -1 && at < g.plan.length - 1 ? g.plan.slice(at) : await routeFrom(here, to = await nextStop(g, here));
     if (run !== g || g.over) return;
     if (!plan) { const prev = g.path[g.path.length - 2]; toast('לא מצאתי דרך קצרה מכאן. ' + (prev ? 'כדאי לחזור אחורה ולנסות משם.' : 'נסו קישור אחר.') + ' לא נספר קליק.'); return; }
     const said = (await explain(plan.slice(0, 2)))[0]; if (run !== g || g.over) return;
-    g.plan = plan; g.tip = { here, next: plan[1], left: plan.length - 2, said }; g.hints++; count(true); g.live.set({ c: clicks() }); save(); showTip(g.tip);
+    g.plan = plan; g.tip = { here, to, next: plan[1], left: plan.length - 2, said }; g.hints++; count(true); g.live.set({ c: clicks() }); save(); showTip(g.tip);
   } catch (e) { toast(e.message + ' לא נספר קליק.'); }
   finally { g.busy = false; b.disabled = false; b.textContent = 'רמז'; document.body.classList.remove('moving'); }
 }
 function showTip(t) {
-  sheet('#sheet', '<h2>הצעד הבא</h2><p>בערך "' + esc(t.here) + '" יש קישור אל <b>' + esc(t.next) + '</b>' + (t.left ? '. משם ' + (t.left === 1 ? 'נשאר עוד צעד אחד' : 'נשארים עוד ' + t.left + ' צעדים') + (run.leg < run.stops.length - 1 ? ' לתחנה הבאה.' : ' ליעד.') : run.leg < run.stops.length - 1 ? ', וזו התחנה הבאה!' : ', וזה היעד!') + '</p>' +
+  sheet('#sheet', '<h2>הצעד הבא</h2><p>בערך "' + esc(t.here) + '" יש קישור אל <b>' + esc(t.next) + '</b>' + (t.left ? '. משם ' + (t.left === 1 ? 'נשאר עוד צעד אחד' : 'נשארים עוד ' + t.left + ' צעדים') + (run.via.includes(t.to) ? ' לתחנה ' + esc(t.to) + '.' : ' ליעד.') : run.via.includes(t.to) ? ', וזו אחת התחנות!' : ', וזה היעד!') + '</p>' +
     (t.said ? '<p class="quote">' + esc(t.said[0]) + '<mark>' + esc(t.said[1]) + '</mark>' + esc(t.said[2]) + (t.said[3] ? '<small>' + esc(t.said[3]) + '</small>' : '') + '</p>' : '') +
     '<p class="fine">כל רמז נספר כקליק' + (run.counted && run.c.kind !== 'custom' ? (run.c.level === 'plus' ? ' ומוריד עשירית מהניקוד המלא' : ' ומוריד רבע מהניקוד המלא') : '') + '.</p><div class="row"><button class="pill" data-act="point">להראות לי בערך</button><button class="lnk" data-act="shut">אמצא לבד</button></div>');
 }
@@ -1007,7 +1046,7 @@ async function point() {
   a.style.cssText += ';outline:4px solid #7a2be8!important;outline-offset:4px;border-radius:4px;background:#ece0ff!important'; a.scrollIntoView({ block: 'center' });
 }
 
-const viaNow = () => (run ? run.stops.slice(0, -1) : cur && cur.via) || [];
+const viaNow = () => (run ? run.via : cur && cur.via) || [];
 const way = l => '<p class="way">' + l.map(t => '<a' + (viaNow().includes(t) ? ' class="st"' : '') + ' href="' + esc(urlOf(t)) + '" target="_blank" rel="noopener">' + esc(t) + '</a>').join('<span>›</span>') + '</p>';
 
 /* משפט הסיום: כמה כבר הגיעו, ומי הלך באותה דרך */
