@@ -452,16 +452,11 @@ async function explain(route) {
   return out;
 }
 
-/* אותו כרטיס כ-HTML להדבקה במייל או במסמך: טבלה ועיצוב בתוך התגים, כי תוכנות מייל מוחקות כל דבר אחר. הכפתור נפתח ישר באתגר */
-function resultHtml({ source, target, clicks: n, seconds, stops, link, site }) {
-  const F = 'font-family:Arial,sans-serif;', W = 'color:#ffffff;', td = (css, html) => '<tr><td align="right" dir="rtl" style="' + F + W + css + '">' + html + '</td></tr>';
-  const num = (v, l) => '<td align="right" style="' + F + W + 'padding-left:36px;font-size:44px;line-height:48px;font-weight:bold;">' + v + '<br><span style="font-size:15px;line-height:20px;font-weight:normal;">' + l + '</span></td>';
-  return '<table dir="rtl" cellpadding="0" cellspacing="0" border="0" width="440" bgcolor="#6420cf" style="width:440px;max-width:100%;background-color:#6420cf;border-radius:18px;"><tr><td style="padding:26px 30px 30px;"><table dir="rtl" cellpadding="0" cellspacing="0" border="0" width="100%">' +
-    td('font-size:17px;padding-bottom:18px;', '<a href="' + esc(site) + '" style="' + W + 'text-decoration:none;font-weight:bold;">מרוץ קישורים</a>' + (stops ? ', עם ' + stops + ' תחנות בדרך' : '')) +
-    td('font-size:40px;line-height:46px;font-weight:bold;border-bottom:4px solid #ffffff;padding-bottom:8px;', esc(source)) +
-    '<tr><td align="left" dir="rtl" style="' + F + W + 'font-size:32px;line-height:40px;text-align:left;border-bottom:4px solid #a8f3ff;padding:14px 0 8px;">' + esc(target) + '</td></tr>' +
-    '<tr><td align="right" style="padding:20px 0 22px;"><table dir="rtl" cellpadding="0" cellspacing="0" border="0"><tr>' + num(n, n === 1 ? 'קליק' : 'קליקים') + num(time(seconds), 'זמן') + '</tr></table></td></tr>' +
-    '<tr><td align="right"><table dir="rtl" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="#ffffff" style="background-color:#ffffff;border-radius:24px;padding:12px 26px;"><a href="' + esc(link) + '" style="' + F + 'color:#4a12a8;font-size:18px;font-weight:bold;text-decoration:none;">לשחק את אותו מסלול</a></td></tr></table></td></tr></table></td></tr></table>';
+/* להדבקה במייל או במסמך: אותה תמונה בדיוק, וכולה קישור לאתגר. מתחתיה קישור כתוב, למי שהתמונות חסומות אצלו */
+function resultHtml(img, { source, target, link }, alt) {
+  const a = '<a href="' + esc(link) + '" target="_blank" style="', F = 'font-family:Arial,sans-serif;';
+  return '<div dir="rtl" style="text-align:right;">' + a + 'text-decoration:none;color:#4a12a8;"><img src="' + img + '" width="440" height="440" alt="' + esc(alt) + '" style="display:block;width:440px;height:440px;max-width:100%;border:0;border-radius:18px;"></a>' +
+    '<p dir="rtl" style="margin:14px 0 0;' + F + 'font-size:18px;line-height:26px;text-align:right;">' + a + F + 'color:#4a12a8;font-weight:bold;">לשחק את אותו מסלול: ' + esc(source) + ' אל ' + esc(target) + '</a></p></div>';
 }
 /* ---------- כרטיס תוצאה מעוצב: מוצא, יעד, קליקים וזמן בלבד ---------- */
 function resultCard({ source, target, clicks: n, seconds, stops, link }) {
@@ -949,7 +944,7 @@ function openLobby(guest) {
 /* שיתוף התוצאה: תמונה מעוצבת עם מוצא, יעד, קליקים וזמן, בלי לגלות את הדרך */
 async function shareResult() {
   const g = run; if (!g) return; const n = clicks(), sec = Math.max(1, Math.round((g.stop - g.t0) / 1000));
-  const site = location.href.split(/[?#]/)[0].replace(/index\.html$/, ''), link = site + '?c=' + g.c.id, text = 'מרוץ קישורים\nהגעתי מ"' + g.c.source + '" אל "' + g.c.target + '"' + (g.via.length ? ', עם ' + g.via.length + ' תחנות בדרך' : '') + '\nב' + (n === 1 ? '' : '־') + clicksText(n) + ', בזמן ' + time(sec) + '\nלשחק את אותו מסלול:\n' + link, data = { source: g.c.source, target: g.c.target, stops: g.via.length, clicks: n, seconds: sec, link, site };
+  const site = location.href.split(/[?#]/)[0].replace(/index\.html$/, ''), link = site + '?c=' + g.c.id, text = 'מרוץ קישורים\nהגעתי מ"' + g.c.source + '" אל "' + g.c.target + '"' + (g.via.length ? ', עם ' + g.via.length + ' תחנות בדרך' : '') + '\nב' + (n === 1 ? '' : '־') + clicksText(n) + ', בזמן ' + time(sec) + '\nלשחק את אותו מסלול:\n' + link, data = { source: g.c.source, target: g.c.target, stops: g.via.length, clicks: n, seconds: sec, link };
   const cv = resultCard(data); cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', text);
   const blob = new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error()), 'image/png')), name = 'link-race.png';
   const file = await blob.then(b => new File([b], name, { type: 'image/png' }), () => null), phone = file && matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] });
@@ -957,9 +952,9 @@ async function shareResult() {
   d.classList.add('cardy'); $('#card').append(cv);
   const save = () => { const a = document.createElement('a'), u = URL.createObjectURL(file); a.href = u; a.download = name; d.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); };
   $('#shSave').onclick = save;
-  /* במייל ובמסמך מודבק כרטיס מעוצב עם כפתור, ובהודעות מודבק טקסט עם הקישור */
+  /* במייל ובמסמך מודבקת התמונה עצמה כקישור, ובהודעות מודבק טקסט עם הקישור */
   $('#shRich').onclick = async () => {
-    try { await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([resultHtml(data)], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) })]); toast('הועתק עם קישור לאתגר. מדביקים עם Ctrl+V.'); } catch (e) { copy(text, 'הטקסט והקישור הועתקו.'); }
+    try { await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([resultHtml(cv.toDataURL('image/jpeg', .93), data, text.split('\n').slice(0, 3).join('. '))], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) })]); toast('הועתק עם קישור לאתגר. מדביקים עם Ctrl+V.'); } catch (e) { copy(text, 'הטקסט והקישור הועתקו.'); }
   };
   $('#shImg').onclick = async () => {
     if (phone) { navigator.share({ files: [file], text }).catch(e => { if (e.name !== 'AbortError') save(); }); return; }
