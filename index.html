@@ -766,8 +766,7 @@ function present(c) {
   $('#seeR').hidden = !(m && m.status === 'done');
   $('#about').textContent = m && m.status === 'done' ? 'סיימת את האתגר הזה היום ב' + (m.clicks === 1 ? '' : '־') + clicksText(m.clicks) + '. אפשר לנסות שוב, בלי ניקוד.'
     : m && m.status === 'quit' ? 'עצרת באתגר הזה היום. אפשר לנסות שוב, בלי ניקוד.'
-    : c.via && c.via.length ? (c.kind === 'daily' ? 'אותו אתגר לכולם, עד חצות. ' : '') + 'עוברים בשתי התחנות, באיזה סדר שרוצים, ומסיימים ביעד. לוחצים רק על קישורים מתוך הטקסט.'
-    : c.kind === 'daily' ? 'אותו אתגר לכולם, עד חצות. לוחצים על קישורים מתוך הטקסט עד שמגיעים ליעד. מה שבצד ומה שמתחת לערך לא נחשב.' : 'לוחצים על קישורים מתוך הטקסט עד שמגיעים ליעד. מה שבצד ומה שמתחת לערך לא נחשב.';
+    : c.via && c.via.length ? 'עוברים בשתי התחנות, באיזה סדר שרוצים.' : '';
 }
 function marks() {
   document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === mode));
