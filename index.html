@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#1a10ee">
-<title>מרוץ קישורים</title>
+<title>מערך לערך</title>
 <meta name="description" content="יוצאים מערך אחד במכלול ומגיעים לאחר, רק בלחיצות על קישורים.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%231a10ee'/%3E%3Cpath d='M26 11h-7c-6 0-4 10-10 10H6' stroke='%23fff' stroke-width='4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
 <script>
@@ -60,7 +60,7 @@ nav h1{font-size:21px;font-weight:800;font-stretch:80%;margin-inline-end:auto;le
 #go:disabled{cursor:progress;opacity:.55}#go:disabled::before{border-color:#fff #ffffff30 #ffffff30;animation:spin 1s linear infinite}
 @keyframes spin{to{transform:rotate(1turn)}}
 
-/* ---- משחק ---- */
+/* ---- מסך המסלול ---- */
 #game{position:fixed;inset:0;visibility:hidden;pointer-events:none}
 body.game #game{visibility:visible;pointer-events:auto;background:var(--link);transition:background .5s .5s}
 #window{position:absolute;inset:12px 12px var(--dock);border-radius:22px;overflow:hidden;background:#fff;clip-path:circle(0 at 50% 100%);transition:clip-path 1s var(--ease)}
@@ -164,7 +164,7 @@ dialog{padding:26px 22px 26px}dialog h2{font-size:31px}
 <body>
 <canvas id="space" aria-hidden="true"></canvas>
 <main id="home">
-  <nav><h1>מרוץ קישורים</h1><button class="lnk" data-act="live">משחקים ביחד</button><button class="lnk" id="who" data-act="name">השם שלך</button></nav>
+  <nav><h1>מערך לערך</h1><button class="lnk" data-act="live">יוצאים יחד</button><button class="lnk" id="who" data-act="name">השם שלך</button></nav>
   <section class="stage" aria-live="polite">
     <svg id="thread" aria-hidden="true"><path class="ghost"/><path id="line"/><circle r="9"/></svg>
     <p class="word" id="src"><small>מוצא</small><span class="b"></span></p>
@@ -348,7 +348,7 @@ function linkTarget(a) {
 }
 const parsed = p => { const d = new DOMParser().parseFromString(p.text, 'text/html'); d.querySelectorAll('style,script,sup.reference,[style*="display:none"],[style*="display: none"]').forEach(n => n.remove()); return d; };
 
-/* במשחק נחשבים רק קישורים מגוף הערך: לא תיבות המידע והתמונות שבצד, ולא מה שמתחת לערך (ראו גם, לקריאה נוספת, קישורים חיצוניים, הערות שוליים, טבלאות ניווט) */
+/* באתגר נחשבים רק קישורים מגוף הערך: לא תיבות המידע והתמונות שבצד, ולא מה שמתחת לערך (ראו גם, לקריאה נוספת, קישורים חיצוניים, הערות שוליים, טבלאות ניווט) */
 const BOX = '.infobox,.navbox,.sidebar,.sistersitebox,.catlinks,.reflist,.references,.thumb,figure,.gallery,.mw-collapsed,.autocollapse';
 const TAIL = /^(רא[וה] (גם|עוד)|לקריאה נוספת|לעיון נוסף|קישורים חיצוניים|הערות שוליים|הערות|ביאורים|ביבליוגרפיה|מקורות)(?![א-ת])/;
 const tails = new WeakMap();
@@ -393,7 +393,7 @@ function showArticle(p) {
     const href = a.getAttribute('href') || '';
     if (a.hasAttribute('data-out')) { window.open(a.href, '_blank', 'noopener'); return; }
     if (href[0] === '#') { let id = href.slice(1); try { id = decodeURIComponent(id); } catch (x) {} const to = d.getElementById(id); if (to) to.scrollIntoView(); return; }
-    if (a.classList.contains('race-side')) { toast('במשחק הזה לוחצים רק על קישורים מתוך הטקסט.'); return; }
+    if (a.classList.contains('race-side')) { toast('כאן לוחצים רק על קישורים מתוך הטקסט.'); return; }
     const t = linkTarget(a);
     if (!t) { toast('הקישור הזה לא מוביל לערך. לא נספר קליק.'); return; }
     travel(t);
@@ -457,7 +457,7 @@ async function explain(route) {
 function resultHtml(img, { source, target, link }, alt) {
   const a = '<a href="' + esc(link) + '" target="_blank" style="', F = 'font-family:Arial,sans-serif;';
   return '<div dir="rtl" style="text-align:right;">' + a + 'text-decoration:none;color:#4a12a8;"><img src="' + img + '" width="440" height="440" alt="' + esc(alt) + '" style="display:block;width:440px;height:440px;max-width:100%;border:0;border-radius:18px;"></a>' +
-    '<p dir="rtl" style="margin:14px 0 0;' + F + 'font-size:18px;line-height:26px;text-align:right;">' + a + F + 'color:#4a12a8;font-weight:bold;">לשחק את אותו מסלול: ' + esc(source) + ' אל ' + esc(target) + '</a></p></div>';
+    '<p dir="rtl" style="margin:14px 0 0;' + F + 'font-size:18px;line-height:26px;text-align:right;">' + a + F + 'color:#4a12a8;font-weight:bold;">לנסות את אותו מסלול: ' + esc(source) + ' אל ' + esc(target) + '</a></p></div>';
 }
 /* ---------- כרטיס תוצאה מעוצב: מוצא, יעד, קליקים, זמן ורמזים ---------- */
 function resultCard({ source, target, clicks: n, seconds, stops, hints, link }) {
@@ -469,7 +469,7 @@ function resultCard({ source, target, clicks: n, seconds, stops, hints, link }) 
   const words = shuffle(POOL.flat().filter(t => t.length < 11 && t !== source && t !== target));
   [[500, 214, 30], [250, 250, 30], [170, 385, 34], [470, 455, 20], [930, 600, 36], [760, 690, 24], [945, 735, 22], [560, 640, 18]].forEach(([a, b, z], i) => put(words[i], a, b, '600 ' + z + 'px ' + F, 'center', .16));
   const fit = (t, w, max, style) => { let z = max; for (; z > 40; z -= 2) { x.font = style + ' ' + z + 'px ' + F; if (x.measureText(t).width <= w) break; } return z; };
-  put('מרוץ קישורים', S - P, 128, '800 condensed 46px ' + F, 'right');
+  put('מערך לערך', S - P, 128, '800 condensed 46px ' + F, 'right');
   if (stops) put('עם ' + stops + ' תחנות בדרך', S - P, 186, '600 34px ' + F, 'right', .9);
   const a = fit(source, S - P * 2, 176, '900 condensed'), b = fit(target, S * .72, 128, '300'), y1 = 410, y2 = 690;
   put(source, S - P, y1, '900 condensed ' + a + 'px ' + F, 'right'); const wa = x.measureText(source).width;
@@ -764,7 +764,7 @@ function present(c) {
   cur = c; reveal(c); marks(); $('#go').textContent = 'זינוק';
   const m = c.kind === 'daily' && dailyOf(c.level) && dailyOf(c.level).mine;
   $('#seeR').hidden = !(m && m.status === 'done');
-  $('#about').textContent = m && m.status === 'done' ? 'סיימת את האתגר הזה היום ב' + (m.clicks === 1 ? '' : '־') + clicksText(m.clicks) + '. אפשר לשחק שוב, בלי ניקוד.'
+  $('#about').textContent = m && m.status === 'done' ? 'סיימת את האתגר הזה היום ב' + (m.clicks === 1 ? '' : '־') + clicksText(m.clicks) + '. אפשר לנסות שוב, בלי ניקוד.'
     : m && m.status === 'quit' ? 'עצרת באתגר הזה היום. אפשר לנסות שוב, בלי ניקוד.'
     : c.via && c.via.length ? (c.kind === 'daily' ? 'אותו אתגר לכולם, עד חצות. ' : '') + 'עוברים בשתי התחנות, באיזה סדר שרוצים, ומסיימים ביעד. לוחצים רק על קישורים מתוך הטקסט.'
     : c.kind === 'daily' ? 'אותו אתגר לכולם, עד חצות. לוחצים על קישורים מתוך הטקסט עד שמגיעים ליעד. מה שבצד ומה שמתחת לערך לא נחשב.' : 'לוחצים על קישורים מתוך הטקסט עד שמגיעים ליעד. מה שבצד ומה שמתחת לערך לא נחשב.';
@@ -796,9 +796,9 @@ async function claimName(v, had, code) {
   store.set('claimed', v); store.set('code', r.code); return null;
 }
 const TAKEN = 'השם הזה כבר תפוס.', BAD_NAME = 'השם הזה לא מתאים. בחרו שם אחר.';
-/* עד שהשם נבדק, שחקנים אחרים רואים "שחקן חדש" */
-const publicName = () => !ONLINE || store.get('nameOk', '') === player() ? player() : 'שחקן חדש';
-/* הבדיקה רצה ברקע והשחקן כבר משחק. שם שנפסל מוחלף אחרי המשחק */
+/* עד שהשם נבדק, משתתפים אחרים רואים "משתתף חדש" */
+const publicName = () => !ONLINE || store.get('nameOk', '') === player() ? player() : 'משתתף חדש';
+/* הבדיקה רצה ברקע והמשתתף כבר במסלול. שם שנפסל מוחלף אחרי המסלול */
 let badName = '';
 function checkLater(v) {
   if (!ONLINE || store.get('nameOk', '') === v) return;
@@ -809,10 +809,10 @@ function checkLater(v) {
   });
 }
 function askAgain() { if (badName && badName === player()) { badName = ''; dropName(); } }
-/* strict: במסך "משחקים ביחד" השם נראה מיד לכולם, ולכן שם מחכים לבדיקה */
+/* strict: במסך "יוצאים יחד" השם נראה מיד לכולם, ולכן שם מחכים לבדיקה */
 function askName(then, error, strict) {
   const d = sheet('#sheet', '<form><h2>מי רץ?</h2><input id="nm" aria-label="השם שלך" placeholder="שם או כינוי" maxlength="20" autocomplete="off"><p class="err" role="alert"></p><div class="row"><button class="pill">שמירה</button><button type="button" class="lnk" data-act="shut">ביטול</button></div>' +
-    (player() && store.get('claimed', '') === player() && store.get('code', '') ? '<p class="fine" style="margin-top:20px">לשחק ממחשב אחר בתור ' + esc(player()) + '? הקוד שלך: <b>' + esc(store.get('code', '')) + '</b></p>' : '') + '</form>');
+    (player() && store.get('claimed', '') === player() && store.get('code', '') ? '<p class="fine" style="margin-top:20px">להמשיך ממחשב אחר בתור ' + esc(player()) + '? הקוד שלך: <b>' + esc(store.get('code', '')) + '</b></p>' : '') + '</form>');
   const err = d.querySelector('.err'), btn = d.querySelector('.pill'), form = d.querySelector('form');
   err.textContent = error || ''; $('#nm').value = player(); $('#nm').focus();
   form.onsubmit = async e => {
@@ -919,7 +919,7 @@ function complete(input, listEl) {
   });
 }
 
-/* ---------- מרוץ חי ---------- */
+/* ---------- אתגר משותף ---------- */
 let lobby = null;
 const roomUrl = () => location.href.split(/[?#]/)[0] + '?live=' + cur.id;
 function openLobby(guest) {
@@ -928,12 +928,12 @@ function openLobby(guest) {
     if (lobby) lobby.leave();
     const id = cur.id; let mine = guest !== true, ready = false; /* נשמר לחלון הזה בלבד, כדי שרענון לא יחליף מפעיל */
     try { if (mine) sessionStorage.setItem('race2_host', id); else mine = sessionStorage.getItem('race2_host') === id; } catch (e) {}
-    sheet('#sheet', '<h2>משחקים ביחד</h2><p>כולם יוצאים באותה שנייה מ<b>' + esc(cur.source) + '</b> ' + (cur.via && cur.via.length ? 'דרך <b>' + cur.via.map(esc).join('</b> ו<b>') + '</b>, באיזה סדר שרוצים, ' : '') + 'אל <b>' + esc(cur.target) + '</b>, כל אחד במחשב שלו.</p>' +
+    sheet('#sheet', '<h2>יוצאים יחד</h2><p>כולם יוצאים באותה שנייה מ<b>' + esc(cur.source) + '</b> ' + (cur.via && cur.via.length ? 'דרך <b>' + cur.via.map(esc).join('</b> ו<b>') + '</b>, באיזה סדר שרוצים, ' : '') + 'אל <b>' + esc(cur.target) + '</b>, כל אחד במחשב שלו.</p>' +
       '<div class="invite"><button type="button" class="lnk" data-act="copyRoom">העתקת הקישור לחברים</button></div><ul class="crew" aria-live="polite"></ul><p class="state" role="status"></p>' +
       '<div class="row"><button class="pill" data-act="liveGo" hidden>זינוק לכולם</button><button class="pill" data-act="ready" aria-pressed="false" hidden>אני מוכן</button><button class="lnk" data-act="shut">יציאה</button></div>' + (ONLINE ? '' : '<p class="fine">בלי שרת זה עובד רק בין חלונות באותו דפדפן.</p>'));
     lobby = joinLive(id + ':room', crew => {
       const box = $('#sheet .crew'); if (!box) return;
-      /* מפעיל: מי שפתח את המשחק. אם הוא יצא, הראשון ברשימה מחליף אותו */
+      /* מפעיל: מי שפתח את האתגר. אם הוא יצא, הראשון ברשימה מחליף אותו */
       crew.sort((a, b) => a.id < b.id ? -1 : 1);
       const boss = crew.find(p => p.host) || crew[0], me = crew.find(p => p.me); if (!me) return;
       const guests = crew.filter(p => p !== boss), ok = guests.filter(p => p.ready).length, all = guests.length > 0 && ok === guests.length, iAm = boss === me;
@@ -951,9 +951,9 @@ function openLobby(guest) {
 /* שיתוף התוצאה: תמונה מעוצבת עם מוצא, יעד, קליקים וזמן, בלי לגלות את הדרך */
 async function shareResult() {
   const g = run; if (!g) return; const n = clicks(), sec = Math.max(1, Math.round((g.stop - g.t0) / 1000));
-  const site = location.href.split(/[?#]/)[0].replace(/index\.html$/, ''), link = site + '?c=' + g.c.id, text = 'מרוץ קישורים\nהגעתי מ"' + g.c.source + '" אל "' + g.c.target + '"' + (g.via.length ? ', עם ' + g.via.length + ' תחנות בדרך' : '') + '\nב' + (n === 1 ? '' : '־') + clicksText(n) + ', בזמן ' + time(sec) + ', ' + (g.hints ? 'עם ' + hintsText(g.hints) : 'בלי רמזים') + '\nלשחק את אותו מסלול:\n' + link, data = { source: g.c.source, target: g.c.target, stops: g.via.length, clicks: n, seconds: sec, hints: g.hints, link };
+  const site = location.href.split(/[?#]/)[0].replace(/index\.html$/, ''), link = site + '?c=' + g.c.id, text = 'מערך לערך\nהגעתי מ"' + g.c.source + '" אל "' + g.c.target + '"' + (g.via.length ? ', עם ' + g.via.length + ' תחנות בדרך' : '') + '\nב' + (n === 1 ? '' : '־') + clicksText(n) + ', בזמן ' + time(sec) + ', ' + (g.hints ? 'עם ' + hintsText(g.hints) : 'בלי רמזים') + '\nלנסות את אותו מסלול:\n' + link, data = { source: g.c.source, target: g.c.target, stops: g.via.length, clicks: n, seconds: sec, hints: g.hints, link };
   const cv = resultCard(data); cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', text);
-  const blob = new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error()), 'image/png')), name = 'link-race.png';
+  const blob = new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error()), 'image/png')), name = 'meerech.png';
   const file = await blob.then(b => new File([b], name, { type: 'image/png' }), () => null), phone = file && matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] });
   const d = sheet('#sheet', '<div id="card"></div><div class="row">' + (phone ? '<button class="pill" id="shImg">שיתוף</button><button class="lnk" id="shRich">העתקה עם קישור</button>' : '<button class="pill" id="shRich">העתקה עם קישור</button><button class="lnk" id="shImg">העתקת תמונה</button>') + '<button class="lnk" id="shSave">הורדת תמונה</button><button class="lnk" data-act="shut">סגירה</button></div>');
   d.classList.add('cardy'); $('#card').append(cv);
@@ -1022,7 +1022,7 @@ function rivals(crew) {
   $('#rivals').innerHTML = crew.length < 2 ? '' : crew.slice(0, 12).map(p => '<i class="' + (p.done ? 'done' : '') + '" style="right:' + (p.done ? 97 : Math.min(94, 3 + p.clicks / max * 90)) + '%">' + esc(p.me ? 'אני' : p.name) + ' ' + p.clicks + '</i>').join('');
 }
 
-/* רמז: הצעד הבא מהערך שפתוח עכשיו. הדרך מחושבת מחדש בכל פעם שהשחקן סוטה ממנה */
+/* רמז: הצעד הבא מהערך שפתוח עכשיו. הדרך מחושבת מחדש בכל פעם שהמשתתף סוטה ממנה */
 async function hint() {
   const g = run; if (!g || g.over || g.busy) return;
   const here = g.path[g.path.length - 1], b = $('#hintB'); let to = g.plan ? g.plan[g.plan.length - 1] : g.target;
@@ -1056,7 +1056,7 @@ function company(rows, mine) {
   const others = rows.filter(r => !r.me), same = others.filter(r => r.path && r.path.join('|') === mine.join('|')), n = others.length;
   if (!n) return 'עוד אף אחד לא הגיע לכאן לפניך. כשאחרים יסיימו, גם הדרכים שלהם יופיעו כאן.';
   if (n === 1) return 'גם ' + others[0].name + ' ברשימה, ' + (same.length ? 'ובדיוק באותה דרך!' : 'אבל בדרך אחרת.');
-  return 'עוד ' + n + ' שחקנים הגיעו לכאן. ' + (!same.length ? 'אף אחד מהם לא הלך בדרך שלך!' : 'הלכת בדיוק באותה דרך כמו ' + same[0].name + (same.length === 2 ? ' ו' + (/^[א-ת]/.test(same[1].name) ? '' : '־') + same[1].name : same.length > 2 ? ' ועוד ' + (same.length - 1) + ' שחקנים' : '') + '.');
+  return 'עוד ' + n + ' משתתפים הגיעו לכאן. ' + (!same.length ? 'אף אחד מהם לא הלך בדרך שלך!' : 'הלכת בדיוק באותה דרך כמו ' + same[0].name + (same.length === 2 ? ' ו' + (/^[א-ת]/.test(same[1].name) ? '' : '־') + same[1].name : same.length > 2 ? ' ועוד ' + (same.length - 1) + ' משתתפים' : '') + '.');
 }
 const steps = (l, said) => '<ol class="steps">' + l.map((t, i) => '<li><a href="' + esc(urlOf(t)) + '" target="_blank" rel="noopener">' + esc(t) + '</a>' + (said[i] ? '<p>' + esc(said[i][0]) + '<mark>' + esc(said[i][1]) + '</mark>' + esc(said[i][2]) + (said[i][3] ? '<small>' + esc(said[i][3]) + '</small>' : '') + '</p>' : '') + '</li>').join('') + '</ol>';
 
