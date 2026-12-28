@@ -495,6 +495,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const sleep = ms => new Promise(f => setTimeout(f, ms));
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const TOGETHER = false; /* יציאה לאתגר יחד מושהית. true מחזיר את הכפתור, את המסך המשותף ואת המיקום החי של אחרים */
 const store = {
   get(k, d) { try { const v = localStorage.getItem('race2_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('race2_' + k, JSON.stringify(v)); } catch (e) {} }
@@ -571,6 +572,7 @@ const local = {
 /* ---------- ערוץ חי: מי במסלול, כמה קליקים, וזינוק משותף ---------- */
 let rt;
 function joinLive(id, onCrew, onGo, extra) {
+  if (!TOGETHER) return { set() {}, go() {}, leave() {} };
   const me = uid(); let state = { n: publicName(), c: 0, d: 0, ...extra };
   const read = list => onCrew(list.filter(p => p && p.n).map(p => ({ id: String(p.id), me: p.id === me, ready: !!p.r, host: !!p.h, name: cleanName(p.n), clicks: Math.max(0, Math.min(999, p.c | 0)), done: !!p.d })));
   if (ONLINE) {
@@ -925,8 +927,10 @@ function complete(input, listEl) {
 
 /* ---------- אתגר משותף ---------- */
 let lobby = null;
+if (!TOGETHER) $('[data-act=live]').hidden = true;
 const roomUrl = () => location.href.split(/[?#]/)[0] + '?live=' + cur.id;
 function openLobby(guest) {
+  if (!TOGETHER) return;
   if (!cur) return;
   withName(() => {
     if (lobby) lobby.leave();
