@@ -534,6 +534,7 @@ const local = {
     return { dailies };
   },
   get({ p_id }) { const c = this.db().ch.find(c => c.id === p_id); return c ? this.pub(c) : null; },
+  again() { return null; },
   suggest({ p_level: l }) {
     const pairs = [];
     for (let i = 0; i < 200 && pairs.length < 12; i++) {
@@ -694,7 +695,7 @@ const heat = m => m.d === 2 ? 1 + 1 / m.ways : m.d === 3 ? 3 + 1 / (1 + m.ways /
 
 /* קשה+: מוצא, שתי תחנות ויעד מתוך המאגר הקשה. את התחנות עוברים בכל סדר, ולכן מעדיפים צירוף שבו הסדר משנה */
 async function buildPlus(kind) {
-  const { pairs, stock } = await rpc('suggest', { p_level: 'hard' }); if (stock < 10) refillAI('hard');
+  const { pairs, stock } = await rpc('suggest', { p_level: 'hard', p_kind: kind }); if (stock < 10) refillAI('hard');
   const list = pairs.slice(0, 16), half = Math.ceil(list.length / 2), names = l => l.flatMap(p => [p.source, p.target]);
   const info = new Map([...await describe(names(list.slice(0, half))), ...await describe(names(list.slice(half)))]), bad = [], t = x => info.get(x) && info.get(x).title;
   const good = (await chunks(list, 4, async p => { const a = info.get(p.source), b = info.get(p.target); if (a && b && a.length > 3000 && b.length > 1500 && a.title !== b.title && await readable(a.title) && await readable(b.title) && await reachable(b.title) && (await linksTo(b.title)).from.size >= 10) return p; bad.push(p.id); return null; })).filter(Boolean);
@@ -718,7 +719,7 @@ const memo2 = fn => { const m = new Map(); return (a, b) => { const k = a + '|' 
 
 async function build(kind, lv) {
   if (lv === 'plus') return buildPlus(kind);
-  const { pairs, stock } = await rpc('suggest', { p_level: lv });
+  const { pairs, stock } = await rpc('suggest', { p_level: lv, p_kind: kind });
   if (stock < 8) refillAI(lv);
   const list = pairs.slice(0, 16), half = Math.ceil(list.length / 2), names = l => l.flatMap(p => [p.source, p.target]);
   const info = new Map([...await describe(names(list.slice(0, half))), ...await describe(names(list.slice(half)))]), bad = [], want = { easy: 1.3, medium: 3.2, hard: 4.2 }[lv]; let best = null;
@@ -746,7 +747,8 @@ const dailyOf = lv => home && (home.dailies || []).find(c => c.level === lv);
 const played = lv => { const c = dailyOf(lv); return !!(c && c.mine && c.mine.status !== 'run'); };
 const nextDaily = () => ORDER.find(lv => !played(lv));
 
-/* מצב: daily (אותו אתגר לכולם, אחד לכל רמה) או open (מסלול חדש בכל לחיצה) */
+const offered = []; /* מה שכבר הוצע מאז שהדף נפתח, כדי שלחיצה נוספת תביא מסלול אחר */
+/* מצב: daily (אותו אתגר לכולם, אחד לכל רמה, תמיד חדש) או open (מסלול אחר בכל לחיצה) */
 async function choose(md, lv) {
   mode = md; level = lv || level; const my = ++preparing; marks(); $('#go').disabled = true; $('#go').textContent = 'רגע'; scramble(true); $('#seeR').hidden = true; $('#about').textContent = 'בוחר שני ערכים ומוודא שיש ביניהם דרך.';
   try {
@@ -756,13 +758,16 @@ async function choose(md, lv) {
       if (!lv) level = nextDaily() || 'hard';
       marks(); c = dailyOf(level);
       if (!c) { c = await build('daily', level); if (!dailyOf(c.level)) home.dailies.push({ ...c, mine: null }); }
-    } else { level = level || 'medium'; marks(); c = await build('open', level); }
+    } else { level = level || 'medium'; marks(); 
+      /* קודם מסלול שאחרים כבר הגיעו בו ליעד, כדי שבסיום יהיה את מי לראות. כשאין כזה, נבנה מסלול חדש */
+      [c] = await Promise.all([rpc('again', { p_level: level, p_name: player(), p_skip: offered }).catch(() => null), sleep(calm ? 0 : 900)]); if (my !== preparing) return;
+      if (!c) c = await build('open', level); offered.push(c.id); }
     if (my === preparing) present(c);
   } catch (e) { if (my === preparing) { clearInterval(scram); cur = null; $('#go').disabled = false; $('#go').textContent = 'שוב'; $('#about').textContent = e.message; } }
 }
 function present(c) {
   cur = c; reveal(c); marks(); $('#go').textContent = 'זינוק';
-  const m = c.kind === 'daily' && dailyOf(c.level) && dailyOf(c.level).mine;
+  const m = c.kind === 'daily' && dailyOf(c.level) && dailyOf(c.level).id === c.id && dailyOf(c.level).mine;
   $('#seeR').hidden = !(m && m.status === 'done');
   $('#about').textContent = m && m.status === 'done' ? 'סיימת את האתגר הזה היום ב' + (m.clicks === 1 ? '' : '־') + clicksText(m.clicks) + '. אפשר לנסות שוב, בלי ניקוד.'
     : m && m.status === 'quit' ? 'עצרת באתגר הזה היום. אפשר לנסות שוב, בלי ניקוד.'
